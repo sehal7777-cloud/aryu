@@ -60,11 +60,11 @@
      showLiveOutline(found);
      const movement=previousEdges?Math.max(...found.map((p,i)=>Math.hypot(p.x-previousEdges[i].x,p.y-previousEdges[i].y))):Infinity;
      stableFrames=movement<.015?stableFrames+1:1;previousEdges=found.map(p=>({...p}));
-     if(autoMode){const remaining=Math.max(0,4-stableFrames);$('cameraHint').textContent=remaining?'Automatik: bitte stillhalten …':'Aufnahme wird erstellt …';if(stableFrames>=4){takePhoto();return}}
-    }else{stableFrames=0;previousEdges=null;$('liveOutline').setAttribute('hidden','');$('cameraGuide').hidden=false;$('cameraHint').textContent='Beleg vollständig ins Bild legen'}
+     if(autoMode){const remaining=Math.max(0,4-stableFrames);$('cameraHint').textContent=remaining?'Ränder erkannt – kurz stillhalten …':'Aufnahme wird erstellt …';if(stableFrames>=4){takePhoto();return}}
+    }else{stableFrames=0;previousEdges=null;$('liveOutline').setAttribute('hidden','');$('cameraGuide').hidden=false;$('cameraHint').textContent='Alle vier Ecken zeigen und für Kontrast sorgen'}
    }
   }catch(e){stableFrames=0;previousEdges=null;$('liveOutline').setAttribute('hidden','');$('cameraHint').textContent='Ränder manuell nach der Aufnahme prüfen'}
-  liveTimer=setTimeout(liveLoop,700);
+  liveTimer=setTimeout(liveLoop,450);
  }
  function updateAuto(){const button=$('autoBtn');button.setAttribute('aria-pressed',String(autoMode));button.textContent=autoMode?'Automatik an':'Automatik aus';stableFrames=0;previousEdges=null}
  async function startCamera(){
@@ -79,18 +79,18 @@
   try{await V.ready();visionOk=true;const img=$('previewImage');const found=V.detect(smallCanvas(img,img.naturalWidth,img.naturalHeight));points=found||whole();renderCrop();$('cropHint').textContent=found?'Prüfe den Vorschlag. Wenn er falsch ist, ziehe die vier Ecken an die Belegkanten.':'Keine sicheren Ränder gefunden. Bitte ziehe die vier Ecken manuell an die Belegkanten.'}
   catch(e){visionOk=false;points=whole();renderCrop();$('cropHint').textContent='Ränderkennung nicht verfügbar. Das ganze Bild kann trotzdem übernommen werden.';status('Ränderkennung konnte nicht geladen werden. Für den Zuschnitt bitte Internet und Browser prüfen.')}
  }
- function presentFile(file){
+ function presentFile(file, liveEdges=null){
   if(!file)return;if(pages.length&&(file.type==='application/pdf'||/\.pdf$/i.test(file.name))){status('Bitte nur Bilder für ein mehrseitiges Dokument hinzufügen. PDFs separat übernehmen.');return}if(file.size>20*1024*1024){status('Die Datei ist größer als 20 MB. Bitte eine kleinere Datei auswählen.');return}
   stopCamera();clearImage();sourceFile=file;status('');const pdf=file.type==='application/pdf'||/\.pdf$/i.test(file.name);
   $('previewWrap').hidden=pdf;$('pdfPreview').hidden=!pdf;$('resetCrop').hidden=pdf;$('detectAgain').hidden=pdf;$('addPageBtn').hidden=pdf;$('batchHint').hidden=pdf;$('useBtn').hidden=pages.length>0;$('useBtn').textContent=pdf?'PDF verwenden & erkennen':'Bild verwenden & erkennen';$('batchHint').textContent=pages.length?'Füge diese Seite hinzu, damit sie zum Dokument gehört.':'Mehrere Seiten eines Belegs? Tippe auf „Seite hinzufügen“.';
   if(pdf){$('pdfName').textContent=file.name||'Ausgewähltes PDF';$('cropHint').textContent='PDFs werden ohne Zuschneiden übernommen.';show('previewPanel','Vorschau');return}
-  imageUrl=URL.createObjectURL(file);const img=$('previewImage');img.onload=()=>{points=whole();renderCrop();show('previewPanel','Vorschau');detectImage()};img.onerror=()=>{clearImage();show(pages.length?'batchPanel':'startPanel',pages.length?'Seiten':'Bereit');status('Dieses Bildformat kann nicht angezeigt werden. Bitte JPG oder PNG auswählen.')};img.src=imageUrl;
+  imageUrl=URL.createObjectURL(file);const img=$('previewImage');img.onload=()=>{points=liveEdges&&V.valid(liveEdges)?liveEdges:whole();renderCrop();show('previewPanel','Vorschau');if(liveEdges&&V.valid(liveEdges)){$('cropHint').textContent='Ränder automatisch erkannt. Bitte prüfe den Rahmen und korrigiere ihn bei Bedarf.'}else detectImage()};img.onerror=()=>{clearImage();show(pages.length?'batchPanel':'startPanel',pages.length?'Seiten':'Bereit');status('Dieses Bildformat kann nicht angezeigt werden. Bitte JPG oder PNG auswählen.')};img.src=imageUrl;
  }
  function takePhoto(){
   if(capturing)return;const v=$('video');if(!v.videoWidth||!v.videoHeight){status('Die Kamera ist noch nicht bereit.');return}
-  capturing=true;if(liveTimer){clearTimeout(liveTimer);liveTimer=null}
+  const liveEdges=detectedLive?detectedLive.map(p=>({...p})):null;capturing=true;if(liveTimer){clearTimeout(liveTimer);liveTimer=null}
   const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
-  c.toBlob(blob=>{if(!blob){capturing=false;status('Das Foto konnte nicht aufgenommen werden.');startLive();return}presentFile(new File([blob],`beleg_${Date.now()}.jpg`,{type:'image/jpeg'}))},'image/jpeg',.94)
+  c.toBlob(blob=>{if(!blob){capturing=false;status('Das Foto konnte nicht aufgenommen werden.');startLive();return}presentFile(new File([blob],`beleg_${Date.now()}.jpg`,{type:'image/jpeg'}),liveEdges)},'image/jpeg',.94)
  }
  function selectedBlob(){return new Promise((resolve,reject)=>{
   if(sourceFile.type==='application/pdf'||/\.pdf$/i.test(sourceFile.name)){resolve(sourceFile);return}

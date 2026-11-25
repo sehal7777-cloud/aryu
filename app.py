@@ -244,10 +244,15 @@ def email_demo():
     verify_email_post()
     if os.getenv('AYRA_DEMO') != '1': abort(403)
     account = request.form.get('account','')
-    if account not in ('Geschäftlich · Beispiel', 'Privat · Beispiel'): abort(400)
-    filename='beleg_edeka_2026-02-28.jpg' if account.startswith('Geschäftlich') else 'beleg_aral_2026-03-14.jpg'
+    if account not in ('Geschäftlich · Beispiel', 'Privat · Beispiel', 'Gmail · Beispiel', 'Outlook / Hotmail · Beispiel', 'GMX · Beispiel', 'WEB.DE · Beispiel'): abort(400)
+    import re
+    example_email=request.form.get('example_email','').strip().lower()
+    if not re.fullmatch(r'[a-z0-9._%+\-]+@example\.(com|org|net)', example_email) or len(example_email)>120:
+        flash('Bitte nur eine erfundene Adresse wie name@example.com eingeben.', 'error')
+        return redirect(url_for('email_page'))
+    filename='beleg_edeka_2026-02-28.jpg' if account.startswith(('Geschäftlich', 'Gmail', 'GMX')) else 'beleg_aral_2026-03-14.jpg'
     with open(os.path.join(BASE,'samples',filename),'rb') as f: data=f.read()
-    mail.add_items(email_owner(), [{'account':account,'sender':'Test-Absender','subject':'Beispielrechnung – keine echte E-Mail','date':'','filename':filename,'data':data}])
+    mail.add_items(email_owner(), [{'account':account + ' · ' + example_email,'sender':'Test-Absender','subject':'Beispielrechnung – keine echte E-Mail','date':'','filename':filename,'data':data}])
     flash('Beispiel-Anhang gefunden. Bitte auswählen.', 'ok')
     return redirect(url_for('email_page'))
 

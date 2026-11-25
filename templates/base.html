@@ -254,9 +254,15 @@ h1{border-color:#f0e4d8}h2{background:#fff8f1;border-color:#f1e5d9;border-left-c
 <link rel="stylesheet" href="/static/stable.css">
 </head>
 <body>
-<aside class="sidebar">
-  <a class="brand" href="/" aria-label="Ayra Dashboard"><span class="brand-name">AYRA<span>.</span></span><span class="brand-caption">DEIN BUCHHALTER</span></a>
-  <button type="button" class="menu-toggle" id="menuToggle" aria-controls="mainNav" aria-expanded="false"><span aria-hidden="true">☰</span> Menü</button>
+<header class="sidebar app-header">
+  <div class="identity-row">
+    <a class="brand" href="/" aria-label="Ayra Dashboard"><span class="brand-name">AYRA<span>.</span></span><span class="brand-caption">DEIN BUCHHALTER</span></a>
+    <img class="header-logo" src="/static/logo-transparent.png" alt="Pizzeria Feuerstein Logo">
+  </div>
+  <div class="header-toolbar">
+    <div class="ptitle">{% block ptitle %}Dashboard{% endblock %}</div>
+    <button type="button" class="menu-toggle" id="menuToggle" aria-controls="mainNav" aria-expanded="false"><span aria-hidden="true">☰</span> Menü</button>
+  </div>
   <nav class="nav" id="mainNav" aria-label="Hauptnavigation">
     <a href="/" class="{% if active=='home' %}active{% endif %}"><span>Dashboard</span></a>
     <form class="nav-package" method="POST" action="/send" onsubmit="return confirm('Bankabgleich starten und Steuerberater-Paket herunterladen?')"><button type="submit">Paket herunterladen</button></form>
@@ -269,20 +275,9 @@ h1{border-color:#f0e4d8}h2{background:#fff8f1;border-color:#f1e5d9;border-left-c
     <a href="/email" class="{% if active=='email' %}active{% endif %}"><span>E-Mail-Belege</span></a>
     <a href="/vendor_rules" class="{% if active=='rules' %}active{% endif %}"><span>Gelernte Händler</span></a>
   </nav>
-  <div class="side-foot"><b>Dein Arbeitsbereich</b><br>Verbunden mit deinem Ayra-Rechner.</div>
-</aside>
-
+</header>
 <div class="main">
-  <div class="topbar">
-    <div>
-      <div class="ptitle">{% block ptitle %}Dashboard{% endblock %}</div>
-    </div>
-    <div class="right">
-      <img class="header-logo" src="/static/logo-transparent.png" alt="Pizzeria Feuerstein Logo">
-    </div>
-  </div>
   <div class="content">
-    {% if demo_mode %}<div class="panel" role="alert" style="border-left:4px solid #b45a31"><b>Testumgebung:</b> Bitte nur erfundene Testdaten hochladen. Diese Vorschau ist nicht geschützt und nicht für echte Belege geeignet.</div>{% endif %}
     {% block content %}{% endblock %}
   </div>
 </div>

@@ -31,25 +31,34 @@ window.AyraVision=(()=>{
  }
  function detect(canvas){
   const cv=window.cv;if(!cv||!cv.Mat)throw new Error('Ränderkennung nicht bereit.');
-  let src,gray,blur,edges,kernel,contours,hierarchy;let best=null,bestScore=0;
+  let src,gray,blur,edges,kernel;let best=null,bestScore=0;
   try{
-   src=cv.imread(canvas);gray=new cv.Mat();blur=new cv.Mat();edges=new cv.Mat();kernel=cv.Mat.ones(3,3,cv.CV_8U);contours=new cv.MatVector();hierarchy=new cv.Mat();
-   cv.cvtColor(src,gray,cv.COLOR_RGBA2GRAY);cv.GaussianBlur(gray,blur,new cv.Size(5,5),0,0,cv.BORDER_DEFAULT);cv.Canny(blur,edges,45,140);cv.dilate(edges,edges,kernel);cv.findContours(edges,contours,hierarchy,cv.RETR_LIST,cv.CHAIN_APPROX_SIMPLE);
+   src=cv.imread(canvas);gray=new cv.Mat();blur=new cv.Mat();edges=new cv.Mat();kernel=cv.Mat.ones(3,3,cv.CV_8U);
+   cv.cvtColor(src,gray,cv.COLOR_RGBA2GRAY);cv.GaussianBlur(gray,blur,new cv.Size(5,5),0,0,cv.BORDER_DEFAULT);
    const frameArea=canvas.width*canvas.height;
-   for(let i=0;i<contours.size();i++){
-    let contour=contours.get(i),approx=new cv.Mat();
+   // The second, more sensitive pass also finds lower-contrast paper edges.
+   for(const [low,high] of [[45,140],[15,50]]){
+    let contours=new cv.MatVector(),hierarchy=new cv.Mat();
     try{
-     const perimeter=cv.arcLength(contour,true);if(perimeter<100)continue;
-     cv.approxPolyDP(contour,approx,.025*perimeter,true);if(approx.rows!==4||!cv.isContourConvex(approx))continue;
-     const area=Math.abs(cv.contourArea(approx)),ratio=area/frameArea;if(ratio<.12||ratio>.98)continue;
-     const points=[];for(let j=0;j<4;j++)points.push({x:approx.data32S[j*2]/canvas.width,y:approx.data32S[j*2+1]/canvas.height});
-     const ordered=order(points);if(!valid(ordered))continue;
-     const rect=cv.boundingRect(approx),rectangularity=area/(rect.width*rect.height),score=ratio*(.6+.4*rectangularity);
-     if(score>bestScore){bestScore=score;best=ordered}
-    }finally{contour.delete();approx.delete()}
+     cv.Canny(blur,edges,low,high);cv.dilate(edges,edges,kernel);cv.findContours(edges,contours,hierarchy,cv.RETR_LIST,cv.CHAIN_APPROX_SIMPLE);
+     for(let i=0;i<contours.size();i++){
+      let contour=contours.get(i),approx=new cv.Mat();
+      try{
+       const perimeter=cv.arcLength(contour,true);if(perimeter<90)continue;
+       cv.approxPolyDP(contour,approx,.025*perimeter,true);if(approx.rows!==4||!cv.isContourConvex(approx))continue;
+       const area=Math.abs(cv.contourArea(approx)),ratio=area/frameArea;if(ratio<.055||ratio>.96)continue;
+       const points=[];for(let j=0;j<4;j++)points.push({x:approx.data32S[j*2]/canvas.width,y:approx.data32S[j*2+1]/canvas.height});
+       const ordered=order(points);if(!valid(ordered))continue;
+       // A contour touching the image edge may be a cut-off receipt or the frame itself.
+       if(ordered.some(p=>p.x<.005||p.y<.005||p.x>.995||p.y>.995))continue;
+       const rect=cv.boundingRect(approx),rectangularity=area/(rect.width*rect.height),score=ratio*(.6+.4*rectangularity);
+       if(score>bestScore){bestScore=score;best=ordered}
+      }finally{contour.delete();approx.delete()}
+     }
+    }finally{contours.delete();hierarchy.delete()}
    }
    return best;
-  }finally{for(const m of [src,gray,blur,edges,kernel,contours,hierarchy])if(m)m.delete()}
+  }finally{for(const m of [src,gray,blur,edges,kernel])if(m)m.delete()}
  }
  function warp(img,points){
   if(!valid(points))throw new Error('Die Ecken bilden keinen gültigen Beleg. Bitte korrigiere den Rahmen.');
