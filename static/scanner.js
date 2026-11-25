@@ -4,12 +4,12 @@
  // Place the full-screen camera outside translucent cards, which otherwise clip fixed elements.
  document.body.appendChild($('cameraPanel'));
  const V=window.AyraVision;let stream=null,facing='environment',sourceFile=null,imageUrl=null,activeHandle=null,busy=false,visionOk=false,liveTimer=null,detectedLive=null;
- let points=whole(), torchOn=false, torchBusy=false, autoMode=true, stableFrames=0, previousEdges=null, capturing=false;
+ let points=whole(), torchOn=false, torchBusy=false, autoMode=true, capturing=false, edgeHistory=[];
  let pages=[], pdfLoader=null; const MAX_PAGES=8;
  function whole(){return [{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}]}
  const status=msg=>{$('scannerStatus').textContent=msg};
  function show(panel,label){panels.forEach(id=>$(id).hidden=id!==panel);$('phaseLabel').textContent=label}
- function stopCamera(){torchOn=false;torchBusy=false;stableFrames=0;previousEdges=null;capturing=false;updateTorchUI(null);if(liveTimer){clearTimeout(liveTimer);liveTimer=null}if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$('video').srcObject=null;detectedLive=null;$('liveOutline').setAttribute('hidden','')}
+ function stopCamera(){torchOn=false;torchBusy=false;edgeHistory=[];capturing=false;updateTorchUI(null);if(liveTimer){clearTimeout(liveTimer);liveTimer=null}if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$('video').srcObject=null;detectedLive=null;$('liveOutline').setAttribute('hidden','')}
  function updateTorchUI(track){
   const button=$('torchBtn');if(!button)return;
   let supported=false;
@@ -54,6 +54,14 @@
   const pts=found.map(p=>`${1000*(ox+p.x*w)/fr.width},${1000*(oy+p.y*h)/fr.height}`).join(' ');$('livePolygon').setAttribute('points',pts);$('liveOutline').removeAttribute('hidden');$('cameraGuide').hidden=true;$('cameraHint').textContent=autoMode?'Beleg erkannt – bitte stillhalten':'Ränder erkannt – Aufnahme antippen';
  }
  function startLive(){if(liveTimer!==null||!stream||!visionOk)return;liveTimer=setTimeout(liveLoop,0)}
+ function rememberEdges(found){
+  const now=performance.now();edgeHistory.push({time:now,points:found?found.map(p=>({...p})):null});
+  edgeHistory=edgeHistory.filter(item=>now-item.time<7000).slice(-6);
+  if(!found)return 0;
+  // Four consistent detections in the last six allow a brief missed frame,
+  // but never capture on a missing current frame or on a sudden large jump.
+  return edgeHistory.filter(item=>item.points&&item.points.every((p,i)=>Math.hypot(p.x-found[i].x,p.y-found[i].y)<.022)).length;
+ }
  function liveLoop(){
   liveTimer=null;if(!stream||$('cameraPanel').hidden||!visionOk||capturing)return;
   try{
@@ -61,15 +69,18 @@
     const found=V.detect(smallCanvas(v,v.videoWidth,v.videoHeight));detectedLive=found;
     if(found){
      showLiveOutline(found);
-     const movement=previousEdges?Math.max(...found.map((p,i)=>Math.hypot(p.x-previousEdges[i].x,p.y-previousEdges[i].y))):Infinity;
-     stableFrames=movement<.015?stableFrames+1:1;previousEdges=found.map(p=>({...p}));
-     if(autoMode){if(areaOf(found)<.075){stableFrames=0;$('cameraHint').textContent='Für ein lesbares Foto näher heran';}else if(found.reduce((n,p)=>n+p.x,0)/4<.20||found.reduce((n,p)=>n+p.x,0)/4>.75||found.reduce((n,p)=>n+p.y,0)/4<.20||found.reduce((n,p)=>n+p.y,0)/4>.75){stableFrames=0;$('cameraHint').textContent='Beleg vollständig mittig ausrichten';}else{const remaining=Math.max(0,4-stableFrames);$('cameraHint').textContent=remaining?'Ränder erkannt – kurz stillhalten …':'Aufnahme wird erstellt …';if(stableFrames>=4){takePhoto();return}}}
-    }else{stableFrames=0;previousEdges=null;$('liveOutline').setAttribute('hidden','');$('cameraGuide').hidden=false;$('cameraHint').textContent='Suche Belegkanten – dunkle Unterlage hilft'}
+     if(autoMode){
+      const cx=found.reduce((n,p)=>n+p.x,0)/4,cy=found.reduce((n,p)=>n+p.y,0)/4;
+      if(areaOf(found)<.075){edgeHistory=[];$('cameraHint').textContent='Für ein lesbares Foto näher heran';}
+      else if(cx<.20||cx>.75||cy<.20||cy>.75){edgeHistory=[];$('cameraHint').textContent='Beleg vollständig mittig ausrichten';}
+      else {const stable=rememberEdges(found);$('cameraHint').textContent=stable<4?'Ränder erkannt – kurz stillhalten …':'Aufnahme wird erstellt …';if(stable>=4){takePhoto();return}}
+     }
+    }else{rememberEdges(null);$('liveOutline').setAttribute('hidden','');$('cameraGuide').hidden=false;$('cameraHint').textContent='Suche Belegkanten – alle Ecken zeigen'}
    }
-  }catch(e){stableFrames=0;previousEdges=null;$('liveOutline').setAttribute('hidden','');$('cameraHint').textContent='Ränder manuell nach der Aufnahme prüfen'}
+  }catch(e){edgeHistory=[];$('liveOutline').setAttribute('hidden','');$('cameraHint').textContent='Ränder manuell nach der Aufnahme prüfen'}
   liveTimer=setTimeout(liveLoop,450);
  }
- function updateAuto(){const button=$('autoBtn');button.setAttribute('aria-pressed',String(autoMode));button.textContent=autoMode?'Automatik an':'Automatik aus';stableFrames=0;previousEdges=null;if(stream)$('cameraHint').textContent=detectedLive?(autoMode?'Ränder erkannt – kurz stillhalten …':'Ränder erkannt – Aufnahme antippen'):'Suche Belegkanten – dunkle Unterlage hilft'}
+ function updateAuto(){const button=$('autoBtn');button.setAttribute('aria-pressed',String(autoMode));button.textContent=autoMode?'Automatik an':'Automatik aus';edgeHistory=[];if(stream)$('cameraHint').textContent=detectedLive?(autoMode?'Ränder erkannt – kurz stillhalten …':'Ränder erkannt – Aufnahme antippen'):'Suche Belegkanten – alle Ecken zeigen'}
  async function startCamera(){
   status('');stopCamera();
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){status('Die Kamera ist nicht verfügbar. Öffne Ayra über HTTPS oder wähle ein Bild aus.');show(pages.length?'batchPanel':'startPanel',pages.length?'Seiten':'Bereit');return}

@@ -4,7 +4,7 @@ OCR, Daten-Extraktion, Kategorisierung, Bank-Abgleich und Steuerberater-Export.
 
 Alle Pfade sind relativ zu BASE (= Ordner dieser App).
 """
-import os, re, sqlite3, shutil, hashlib, io, datetime, json, subprocess
+import os, re, sqlite3, shutil, hashlib, io, datetime, json, subprocess, tempfile, secrets
 from PIL import Image, ImageOps, ImageFilter
 import pytesseract
 from pdf2image import convert_from_path
@@ -715,64 +715,83 @@ def period_of(doc):
             pass
     return None
 
-def build_package(period, anonymize=False, exclude_private=False):
-    """period = 'YYYY-MM' oder 'all'. Erstellt ZIP mit Ordnern + Excel + PDF-Cover.
-    anonymize: Notizen/OCR werden nicht mit exportiert.
-    exclude_private: Belege mit Notiz 'privat' werden ausgespart."""
-    import zipfile
+def export_selection(period, start_date=None, end_date=None):
+    """Validate a period and return an inclusive, parameterized document filter."""
+    if period == 'range':
+        try:
+            if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', start_date or '') or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', end_date or ''):
+                raise ValueError
+            start = datetime.date.fromisoformat(start_date)
+            end = datetime.date.fromisoformat(end_date)
+        except (ValueError, TypeError):
+            raise ValueError('Bitte ein gültiges Von- und Bis-Datum auswählen.')
+        if start > end:
+            raise ValueError('Das Von-Datum darf nicht nach dem Bis-Datum liegen.')
+        return 'doc_date >= ? AND doc_date <= ?', (start.isoformat(), end.isoformat()), f'{start.isoformat()}_bis_{end.isoformat()}'
+    if period == 'all':
+        return '1=1', (), 'alle'
+    if not re.fullmatch(r'\d{4}-\d{2}', period or ''):
+        raise ValueError('Bitte einen gültigen Zeitraum auswählen.')
+    try:
+        datetime.date.fromisoformat(period + '-01')
+    except ValueError:
+        raise ValueError('Bitte einen gültigen Monat auswählen.')
+    return 'substr(doc_date,1,7) = ?', (period,), period
+
+
+def selected_export_docs(period, start_date=None, end_date=None, exclude_private=False):
+    where, args, label = export_selection(period, start_date, end_date)
     c = db()
-    if period and period != "all":
-        docs = c.execute("SELECT * FROM documents WHERE doc_date LIKE ? ORDER BY doc_date",
-                         (period + "%",)).fetchall()
-    else:
-        docs = c.execute("SELECT * FROM documents ORDER BY doc_date").fetchall()
-    docs = [dict(d) for d in docs]
-    c.close()
+    try:
+        docs = [dict(d) for d in c.execute('SELECT * FROM documents WHERE ' + where + ' ORDER BY doc_date, id', args).fetchall()]
+    finally:
+        c.close()
     if exclude_private:
-        docs = [d for d in docs if "privat" not in (d["note"] or "").lower()]
-    if anonymize:
-        for d in docs:
-            d["note"] = ""
+        docs = [d for d in docs if 'privat' not in (d['note'] or '').lower()]
+    return docs, label
+
+
+def require_export_files(docs):
+    if any(not d['archive_path'] or not os.path.isfile(d['archive_path']) for d in docs):
+        raise ValueError('Mindestens eine Belegdatei fehlt. Bitte die Belege prüfen, bevor du das Paket erstellst.')
+
+
+def export_filename(doc):
+    ext = os.path.splitext(doc['archive_path'])[1]
+    return f"{doc['doc_date'] or 'nodate'}_{safe_name(doc['vendor'])}_{doc['amount'] or 0}_{doc['id']}{ext}"
+
+
+def build_package(period, anonymize=False, exclude_private=False, start_date=None, end_date=None):
+    """Create an inclusive-range accountant ZIP. Undated docs occur only in 'all'."""
+    import zipfile
+    docs, label = selected_export_docs(period, start_date, end_date, exclude_private)
     if not docs:
         return None
-    label = period if period and period != "all" else "alle"
-    work = os.path.join(UPLOADS, f"pkg_{label}")
-    if os.path.exists(work):
-        shutil.rmtree(work)
-    os.makedirs(work, exist_ok=True)
-    # 1) Belege in Kategorie-Ordner kopieren
-    for d in docs:
-        if not d["archive_path"] or not os.path.exists(d["archive_path"]):
-            continue
-        cat_folder = os.path.join(work, "Belege", folder_name(d["category"]))
-        os.makedirs(cat_folder, exist_ok=True)
-        ext = os.path.splitext(d["archive_path"])[1]
-        name = f"{d['doc_date'] or 'nodate'}_{safe_name(d['vendor'])}_{d['amount'] or 0}{ext}"
-        shutil.copy(d["archive_path"], os.path.join(cat_folder, name))
-    # 2) Excel-Zusammenfassung
-    xlsx = os.path.join(work, "Auswertung_" + label + ".xlsx")
-    write_excel(xlsx, docs)
-    # 3) PDF-Deckblatt
-    pdf = os.path.join(work, "Deckblatt_" + label + ".pdf")
-    write_cover(pdf, docs, label)
-    # 4) ZIP
-    zip_name = f"Steuerberaterpaket_{label}.zip"
-    zip_path = os.path.join(PKGS, zip_name)
-    if os.path.exists(zip_path):
-        os.remove(zip_path)
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
-        for root, _, files in os.walk(work):
-            for f in files:
-                fp = os.path.join(root, f)
-                z.write(fp, os.path.relpath(fp, work))
-    shutil.rmtree(work)
-    # DB-Eintrag
-    total = round(sum((d["amount"] or 0) for d in docs), 2)
+    require_export_files(docs)
+    if anonymize:
+        for d in docs:
+            d['note'] = ''
+    zip_path = os.path.join(PKGS, f"Steuerberaterpaket_{label}_{secrets.token_hex(6)}.zip")
+    with tempfile.TemporaryDirectory(prefix='pkg_', dir=UPLOADS) as work:
+        for d in docs:
+            folder = os.path.join(work, 'Belege', folder_name(d['category']))
+            os.makedirs(folder, exist_ok=True)
+            shutil.copy(d['archive_path'], os.path.join(folder, export_filename(d)))
+        write_excel(os.path.join(work, 'Auswertung_' + label + '.xlsx'), docs)
+        write_cover(os.path.join(work, 'Deckblatt_' + label + '.pdf'), docs, label)
+        with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as z:
+            for root, _, files in os.walk(work):
+                for f in files:
+                    fp = os.path.join(root, f)
+                    z.write(fp, os.path.relpath(fp, work))
+    total = round(sum((d['amount'] or 0) for d in docs), 2)
     c = db()
-    c.execute("INSERT INTO packages(period_label,created_at,zip_path,doc_count,total) VALUES(?,?,?,?,?)",
-              (label, datetime.datetime.now().isoformat(timespec="seconds"), zip_path, len(docs), total))
-    c.commit()
-    c.close()
+    try:
+        c.execute('INSERT INTO packages(period_label,created_at,zip_path,doc_count,total) VALUES(?,?,?,?,?)',
+                  (label, datetime.datetime.now().isoformat(timespec='seconds'), zip_path, len(docs), total))
+        c.commit()
+    finally:
+        c.close()
     return zip_path
 
 def write_excel(path, docs):
@@ -1038,26 +1057,24 @@ DATEV_CASH = 1000    # Kasserkonto (SKR03)
 def fmt_de(x):
     return f"{x:,.2f}".replace(",", "X").replace(".", ",").replace("X", "")
 
-def build_datev(period, exclude_private=False):
-    """Erstellt DATEV-Buchungsstapel (EXTF) + Belege als ZIP."""
+def build_datev(period, exclude_private=False, start_date=None, end_date=None):
+    """Experimental DATEV export: only dated documents of a single calendar year."""
     import zipfile
-    c = db()
-    if period and period != "all":
-        rows = c.execute("SELECT * FROM documents WHERE doc_date LIKE ?", (period + "%",)).fetchall()
-    else:
-        rows = c.execute("SELECT * FROM documents").fetchall()
-    c.close()
-    docs = [dict(d) for d in rows]
-    if exclude_private:
-        docs = [d for d in docs if "privat" not in (d["note"] or "").lower()]
+    docs, label = selected_export_docs(period, start_date, end_date, exclude_private)
     if not docs:
         return None
-    label = period if period and period != "all" else "alle"
+    require_export_files(docs)
+    try:
+        years = {datetime.date.fromisoformat(d['doc_date']).year for d in docs}
+    except (TypeError, ValueError):
+        raise ValueError('Für DATEV brauchen alle ausgewählten Belege ein gültiges Datum.')
+    if len(years) != 1:
+        raise ValueError('Für DATEV bitte nur Belege aus einem Kalenderjahr auswählen. Für weitere Jahre separate Exporte erstellen.')
+    yr = next(iter(years))
     cols = ["Umsatz", "Soll/Haben-Kennzeichen", "Konto", "Gegenkonto (ohne Buchungsnr.)",
             "BU-Schlüssel", "Belegdatum", "Buchungstext", "KOST1", "KOST2", "Kost-Menge",
             "EU-Land u. USt-ID", "Steuersatz", "Festschreibung", "Skonto", "Buchungstyp",
             "Stapel-Umsatz", "Bonus", "Zinssperre", "Buchungsnummer", "Buchungstext (Zusatz)", "Beleg-Link"]
-    yr = datetime.date.today().year
     lines = []
     lines.append("EXTF;500; Buchungsstapel;12;RECHNUNG;000000;" + f"{yr}0101;{yr}1231" + ";" * 33)
     lines.append(";".join(cols))
@@ -1076,37 +1093,23 @@ def build_datev(period, exclude_private=False):
         row = [fmt_de(net), "S", str(konto), str(geg), "40", ddmm, text] + [""] * 14
         lines.append(";".join(row))
     csv_text = "\n".join(lines)
-    work = os.path.join(UPLOADS, f"datev_{label}")
-    if os.path.exists(work):
-        shutil.rmtree(work)
-    os.makedirs(work, exist_ok=True)
-    for d in docs:
-        if d["archive_path"] and os.path.exists(d["archive_path"]):
-            cf = os.path.join(work, "Belege", folder_name(d["category"]))
+    zip_path = os.path.join(PKGS, f"DATEV_{label}_{secrets.token_hex(6)}.zip")
+    with tempfile.TemporaryDirectory(prefix='datev_', dir=UPLOADS) as work:
+        for d in docs:
+            cf = os.path.join(work, 'Belege', folder_name(d['category']))
             os.makedirs(cf, exist_ok=True)
-            ext = os.path.splitext(d["archive_path"])[1]
-            shutil.copy(d["archive_path"], os.path.join(cf, f"{d['doc_date'] or 'nodate'}_{safe_name(d['vendor'])}_{d['amount'] or 0}{ext}"))
-    with open(os.path.join(work, f"DATEV_Buchungsstapel_{label}.csv"), "w", encoding="utf-8") as f:
-        f.write(csv_text)
-    with open(os.path.join(work, "ANLEITUNG.txt"), "w", encoding="utf-8") as f:
-        f.write("DATEV-Import (Buchungsstapel, SKR03)\n")
-        f.write("===================================\n\n")
-        f.write("1. DATEV Unternehmen online -> 'Buchungen -> Buchungsstapel importieren'.\n")
-        f.write("2. Datei DATEV_Buchungsstapel_*.csv auswaehlen.\n")
-        f.write("3. Konten sind SKR03-Standard (anpassbar in engine.py -> DATEV_ACCOUNTS):\n")
-        for k, v in DATEV_ACCOUNTS.items():
-            f.write(f"   {CAT_LABEL.get(k, k)}: Konto {v}\n")
-        f.write(f"   Bankkonto: {DATEV_BANK}  |  Kasserkonto: {DATEV_CASH}\n")
-        f.write("4. Belege liegen im Ordner 'Belege' (fuer die Belegverwaltung).\n")
-    zip_path = os.path.join(PKGS, f"DATEV_{label}.zip")
-    if os.path.exists(zip_path):
-        os.remove(zip_path)
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
-        for root, _, files in os.walk(work):
-            for fl in files:
-                fp = os.path.join(root, fl)
-                z.write(fp, os.path.relpath(fp, work))
-    shutil.rmtree(work)
+            shutil.copy(d['archive_path'], os.path.join(cf, export_filename(d)))
+        with open(os.path.join(work, f'DATEV_Buchungsstapel_{label}.csv'), 'w', encoding='utf-8') as f:
+            f.write(csv_text)
+        with open(os.path.join(work, 'ANLEITUNG.txt'), 'w', encoding='utf-8') as f:
+            f.write('DATEV-Vorschlag: Vor dem Import durch die Steuerberatung pruefen.\n')
+            f.write('Der Export setzt ein Kalenderjahr als Wirtschaftsjahr voraus.\n')
+            f.write('Kontierung, Steuerschluessel, Format und Belegzuordnung fachlich pruefen.\n')
+        with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as z:
+            for root, _, files in os.walk(work):
+                for fl in files:
+                    fp = os.path.join(root, fl)
+                    z.write(fp, os.path.relpath(fp, work))
     return zip_path
 
 # ---------------------------------------------------------------------------

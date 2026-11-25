@@ -265,7 +265,7 @@ h1{border-color:#f0e4d8}h2{background:#fff8f1;border-color:#f1e5d9;border-left-c
   </div>
   <nav class="nav" id="mainNav" aria-label="Hauptnavigation">
     <a href="/" class="{% if active=='home' %}active{% endif %}"><span>Dashboard</span></a>
-    <form class="nav-package" method="POST" action="/send" onsubmit="return confirm('Bankabgleich starten und Steuerberater-Paket herunterladen?')"><button type="submit">Paket herunterladen</button></form>
+    <a href="/package" class="nav-package-link"><span>Steuerberater-Paket</span></a>
     <a href="/scan" class="{% if active=='scan' %}active{% endif %}"><span>Scannen</span></a>
     <a href="/review" class="{% if active=='review' %}active{% endif %}"><span>Belege</span></a>
     <a href="/bank" class="{% if active=='bank' %}active{% endif %}"><span>Bank &amp; Abgleich</span></a>
@@ -282,6 +282,7 @@ h1{border-color:#f0e4d8}h2{background:#fff8f1;border-color:#f1e5d9;border-left-c
   </div>
 </div>
 <link rel="stylesheet" href="/static/premium-glass.css">
+<link rel="stylesheet" href="/static/premium-clean.css">
 <div class="toast" id="toast"></div>
 <script>
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/service-worker.js').catch(console.error);

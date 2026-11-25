@@ -16,13 +16,25 @@
   </div>
 </div>
 
+<div class="dashboard-overview"><div class="overview-header"><span>DEIN ÜBERBLICK</span><span>Alles auf einen Blick</span></div>
+<div class="cards dashboard-stats">
+  <div class="stat"><div class="n">{{ stats.n_docs }}</div><div class="l">Belege erfasst</div></div>
+  <div class="stat"><div class="n">{{ ("%.2f"|format(stats.total)).replace(".", ",") }} €</div><div class="l">Gesamt (Brutto)</div></div>
+  <div class="stat"><div class="n">{{ stats.n_matched }}</div><div class="l">mit Bank abgeglichen</div></div>
+  <div class="stat"><div class="n">{{ stats.n_cash }}</div><div class="l">Barzettel</div></div>
+  <div class="stat"><div class="n">{{ stats.n_tx }}</div><div class="l">Bank-Umsätze</div></div>
+  <div class="stat"><div class="n" style="color:var(--amber)">{{ stats.unmatched_tx }}</div><div class="l">offene Abgleiche</div></div>
+</div>
+
+</div>
+
 <div class="panel inbox-panel">
   <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
     
     <h2 style="margin:0">Smart-Inbox · Dateien hinzufügen</h2>
   </div>
   <p class="muted" style="margin-top:0">Belege (Foto/PDF) und Bankdateien (CSV/XLS/XLSX) hochladen. PDF-Kontoauszüge bitte separat über „PDF-Kontoauszug“ auswählen. Ergebnisse bitte prüfen.</p>
-  <div class="drop" id="dropAll">
+  <div class="drop" id="dropAll" role="button" tabindex="0" aria-label="Belege oder Bankdateien auswählen">
     <div class="big"> Dateien hierher ziehen oder klicken</div>
     <div class="muted" style="margin-top:6px">Beleg: JPG · PNG · PDF &nbsp; | &nbsp; Bank: CSV · XLS · XLSX</div>
     <input type="file" id="fileAll" multiple accept=".jpg,.jpeg,.png,.pdf,.webp,.bmp,.tif,.csv,.txt,.xls,.xlsx" hidden>
@@ -34,7 +46,7 @@
 {% set steps = [
   ("Belege erfassen", stats.n_docs > 0),
   ("Bankdatei laden", stats.n_tx > 0),
-  ("Abgleich starten", stats.n_matched > 0 or stats.n_tx == 0),
+  ("Abgleich starten", stats.n_tx > 0 and stats.n_matched > 0),
   ("Paket erstellen", stats.n_pkgs > 0)
 ] %}
 <div class="panel">
@@ -49,14 +61,6 @@
   </div>
 </div>
 
-<div class="cards dashboard-stats">
-  <div class="stat"><div class="n">{{ stats.n_docs }}</div><div class="l">Belege erfasst</div></div>
-  <div class="stat"><div class="n">{{ "%.0f"|format(stats.total) }} €</div><div class="l">Gesamt (Brutto)</div></div>
-  <div class="stat"><div class="n">{{ stats.n_matched }}</div><div class="l">mit Bank abgeglichen</div></div>
-  <div class="stat"><div class="n">{{ stats.n_cash }}</div><div class="l">Barzettel</div></div>
-  <div class="stat"><div class="n">{{ stats.n_tx }}</div><div class="l">Bank-Umsätze</div></div>
-  <div class="stat"><div class="n" style="color:var(--amber)">{{ stats.unmatched_tx }}</div><div class="l">offene Abgleiche</div></div>
-</div>
 
 <div class="split dashboard-split">
   <div>
@@ -68,7 +72,7 @@
             <div class="category-row">
               <span class="category-name">{{ cat }}</span>
               <div class="category-bar"><div class="bar" style="width:{{ (t / stats.per_cat[0][2]*100) if stats.per_cat[0][2] > 0 else 0 }}%"></div></div>
-              <span class="category-value">{{ "%.2f"|format(t) }} €</span>
+              <span class="category-value">{{ ("%.2f"|format(t)).replace(".", ",") }} €</span>
             </div>
             <small class="muted">{{ n }} Beleg(e)</small>
           </div>
@@ -81,7 +85,7 @@
     <div class="panel dashboard-bank">
       <h2> Bank-Abgleich</h2>
       <p class="muted" style="margin-top:-4px">{{ stats.n_matched }} Belege automatisch deinen Umsätzen zugeordnet.
-        {% if stats.unmatched_tx %}<b style="color:var(--amber)">{{ stats.unmatched_tx }} offen</b> – prüfen &amp; abschließen.{% else %}Alles erledigt. {% endif %}</p>
+        {% if not stats.n_tx %}Noch keine Bankdatei geladen.{% elif stats.unmatched_tx %}<b style="color:var(--amber)">{{ stats.unmatched_tx }} offen</b> – prüfen &amp; abschließen.{% else %}Alle Umsätze sind abgeglichen. {% endif %}</p>
       <div class="row" style="align-items:center;margin-top:6px">
         <a class="btn blue" href="/bank">Abgleich öffnen</a>
         <button class="btn ghost" id="miniMatch" onclick="runMatch()">Jetzt abgleichen</button>
@@ -97,7 +101,7 @@
         {% for d in docs %}
         <tr onclick="location.href='/doc/{{ d.id }}'" style="cursor:pointer">
           <td style="font-weight:600;color:var(--ink)" data-label="Händler"><span class="cell-value">{{ d.vendor or '–' }}{% if d.status=='new' %} <span class="tag" style="background:#fff3e9;color:var(--brand-d)">Automatisch</span>{% endif %}</span></td>
-          <td class="muted" data-label="Datum"><span class="cell-value">{{ d.doc_date or '–' }}</span></td>
+          <td class="muted" data-label="Datum"><span class="cell-value">{{ d.doc_date.split('-')|reverse|join('.') if d.doc_date and '-' in d.doc_date else (d.doc_date or '–') }}</span></td>
           <td data-label="Kategorie"><span class="cell-value"><span class="cat-pill">{{ cat_labels.get(d.category, d.category) }}</span></span></td>
           <td data-label="Zahlart"><span class="cell-value">
             {% if d.payment_type=='bank' %}<span class="tag bank">Bank</span>
@@ -105,7 +109,7 @@
             {% else %}<span class="tag unknown">?</span>{% endif %}
             {% if d.status=='matched' %}<span class="tag matched">abgeglichen</span>{% endif %}
           </span></td>
-          <td style="text-align:right;font-weight:700" data-label="Betrag"><span class="cell-value">{{ "%.2f"|format(d.amount or 0) }} €</span></td>
+          <td style="text-align:right;font-weight:700" data-label="Betrag"><span class="cell-value">{% if d.amount is not none %}{{ ("%.2f"|format(d.amount)).replace(".", ",") }} €{% else %}Nicht erkannt{% endif %}</span></td>
         </tr>
         {% endfor %}
       </table></div>
@@ -142,11 +146,12 @@ function setupDrop(zone,input){
   zone.addEventListener('dragleave',()=>zone.classList.remove('hover'));
   zone.addEventListener('drop',e=>{e.preventDefault();zone.classList.remove('hover');
     input.files=e.dataTransfer.files;input.dispatchEvent(new Event('change'));});
-  zone.addEventListener('click',()=>input.click());
+  zone.addEventListener('click',e=>{if(e.target!==input)input.click()});
+  zone.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();input.click()}});
 }
 setupDrop(document.getElementById('dropAll'),fa);
 async function runMatch(){
-  const b=document.getElementById('miniMatch'); if(b){b.disabled=true;b.textContent='⏳ gleiche ab …';}
+  const b=document.getElementById('miniMatch'); if(b){b.disabled=true;b.textContent='Abgleich läuft …';}
   try{ await fetch('/match',{method:'POST'}); toast('Abgleich fertig. Bitte aktualisiere die Übersicht.'); }
   catch(e){ toast('Fehler: '+e); } finally{ if(b){b.disabled=false;b.textContent='Jetzt abgleichen';} }
 }

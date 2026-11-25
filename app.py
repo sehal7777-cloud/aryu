@@ -170,27 +170,23 @@ def vendor_rule_delete(key):
     c.commit(); c.close()
     return redirect(url_for("vendor_rules"))
 
-@app.route("/package", methods=["GET", "POST"])
+def package_page(error=None, code=200):
+    periods = sorted({d['doc_date'][:7] for d in E.all_docs() if d['doc_date'] and len(d['doc_date']) >= 7}, reverse=True)
+    return render_template('package.html', periods=periods, pkgs=E.list_packages(), error=error), code
+
+@app.route('/package', methods=['GET', 'POST'])
 def package():
-    periods = []
-    for d in E.all_docs():
-        if d["doc_date"]:
-            p = d["doc_date"][:7]
-            if p not in periods:
-                periods.append(p)
-    periods.sort(reverse=True)
-    periods.insert(0, "all")
-    if request.method == "POST":
-        period = request.form.get("period", "all")
-        anonymize = request.form.get("anonymize") == "on"
-        exclude = request.form.get("exclude_private") == "on"
-        zip_path = E.build_package(period, anonymize=anonymize, exclude_private=exclude)
-        if not zip_path:
-            return "Keine Belege für diesen Zeitraum.", 400
-        return send_file(zip_path, as_attachment=True,
-                         download_name=os.path.basename(zip_path))
-    pkgs = E.list_packages()
-    return render_template("package.html", periods=periods, pkgs=pkgs)
+    if request.method == 'GET':
+        return package_page()
+    try:
+        path = E.build_package(request.form.get('period','all'), anonymize=request.form.get('anonymize') == 'on',
+            exclude_private=request.form.get('exclude_private') == 'on',
+            start_date=request.form.get('start_date'), end_date=request.form.get('end_date'))
+        if not path:
+            return package_page('Keine Belege für diesen Zeitraum gefunden.', 400)
+        return send_file(path, as_attachment=True, download_name=os.path.basename(path))
+    except ValueError as e:
+        return package_page(str(e), 400)
 
 @app.route("/packages/<int:pkg_id>/download")
 def pkg_download(pkg_id):
@@ -343,15 +339,16 @@ def assistent_answer():
 # ---------------------------------------------------------------------------
 # DATEV-Export
 # ---------------------------------------------------------------------------
-@app.route("/datev", methods=["POST"])
+@app.route('/datev', methods=['POST'])
 def datev():
-    period = request.form.get("period", "all")
-    exclude = request.form.get("exclude_private") == "on"
-    zip_path = E.build_datev(period, exclude_private=exclude)
-    if not zip_path:
-        return "Keine Belege für diesen Zeitraum.", 400
-    return send_file(zip_path, as_attachment=True,
-                     download_name=os.path.basename(zip_path))
+    try:
+        path = E.build_datev(request.form.get('period','all'), exclude_private=request.form.get('exclude_private') == 'on',
+            start_date=request.form.get('start_date'), end_date=request.form.get('end_date'))
+        if not path:
+            return package_page('Keine Belege für diesen Zeitraum gefunden.', 400)
+        return send_file(path, as_attachment=True, download_name=os.path.basename(path))
+    except ValueError as e:
+        return package_page(str(e), 400)
 
 # ---------------------------------------------------------------------------
 # "Senden & abschließen" – ein Knopf für alles
@@ -362,7 +359,11 @@ def send_all():
     anonymize = request.form.get("anonymize") == "on"
     exclude = request.form.get("exclude_private") == "on"
     E.match_transactions()
-    zip_path = E.build_package(period, anonymize=anonymize, exclude_private=exclude)
+    try:
+        zip_path = E.build_package(period, anonymize=anonymize, exclude_private=exclude)
+    except ValueError as e:
+        flash(str(e), 'error')
+        return redirect(url_for('package'))
     if not zip_path:
         flash("Noch keine Belege vorhanden. Bitte zuerst Belege hinzufügen.", "error")
         return redirect(url_for("package"))
