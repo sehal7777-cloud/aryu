@@ -1,0 +1,6 @@
+Buchungstag;Valutadatum;Auftraggeber/Zahlungsempfänger;Empfänger/Zahlungspflichtiger;Konto;BLZ;Betrag;Währung;Verwendungszweck
+28.02.2026;28.02.2026;EDEKA Markt Fischer;;;12345678;23,96-;EUR;EDEKA Einkauf Bremen City
+05.03.2026;05.03.2026;Pizza & Pasta Grosshandel GmbH;;;12345678;123,05-;EUR;Rechnung 2026-1188 Gastrobedarf
+11.03.2026;11.03.2026;BAR Abhebung Automaten;;;12345678;100,00-;EUR;Bargeldabhebung
+20.03.2026;20.03.2026;Stadtwerke Bremen;;;12345678;89,90-;EUR;Abschlag Strom Gewerbe
+15.03.2026;15.03.2026;Gehaltseingang Musterbetrieb;;;12345678;2500,00;EUR;Gehalt Maerz

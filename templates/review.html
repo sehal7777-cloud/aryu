@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% set active = 'review' %}
+{% block ptitle %}Belege{% endblock %}
+{% block title %}Belege prüfen{% endblock %}
+{% block content %}
+<h1>Belege prüfen &amp; korrigieren</h1>
+<p class="muted">Hier siehst du alles, was der Buchhalter erkannt hat. Klick auf einen Beleg, um Händler, Datum, Betrag &amp; Kategorie zu korrigieren – der Buchhalter lernt dabei deine Händler. <span style="color:var(--brand-d)">Automatisch erkannt</span>.</p>
+
+<div class="panel">
+  <div class="row" style="align-items:center;margin-bottom:14px">
+    <div class="grow">
+      <input id="search" placeholder="Suchen nach Händler, Datum, Betrag, Kategorie …" oninput="filterRows()">
+    </div>
+    <a class="btn ghost sm" href="/ordner"> Tisch ansehen</a>
+  </div>
+  <table id="docTable">
+    <tr><th>ID</th><th>Händler</th><th>Datum</th><th>Kategorie</th><th>Zahlart</th><th style="text-align:right">Betrag</th><th></th></tr>
+    {% for d in docs %}
+    <tr onclick="location.href='/doc/{{ d.id }}'" style="cursor:pointer">
+      <td class="muted">#{{ d.id }}</td>
+      <td>{{ d.vendor or '–' }}{% if d.status=='new' %} <span class="tag" style="background:#fff3e9;color:var(--brand-d)">Automatisch</span>{% endif %}</td>
+      <td>{{ d.doc_date or '–' }}</td>
+      <td><span class="cat-pill">{{ cat_labels.get(d.category, d.category) }}</span></td>
+      <td>
+        {% if d.payment_type=='bank' %}<span class="tag bank">Bank</span>
+        {% elif d.payment_type=='cash' %}<span class="tag cash">Bar</span>
+        {% else %}<span class="tag unknown">?</span>{% endif %}
+        {% if d.status=='matched' %}<span class="tag matched">abgeglichen</span>{% endif %}
+      </td>
+      <td style="text-align:right">{{ "%.2f"|format(d.amount or 0) }} €</td>
+      <td><a class="btn sm ghost" href="/doc/{{ d.id }}">öffnen</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function filterRows(){
+  const q=document.getElementById('search').value.toLowerCase().trim();
+  const rows=document.querySelectorAll('#docTable tr');
+  rows.forEach((r,i)=>{
+    if(i===0) return;
+    const t=r.innerText.toLowerCase();
+    r.style.display = (!q || t.includes(q)) ? '' : 'none';
+  });
+}
+</script>
+{% endblock %}

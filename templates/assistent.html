@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% set active = 'assistent' %}
+{% block ptitle %}Ayra{% endblock %}
+{% block title %}Ayra{% endblock %}
+{% block content %}
+<h1> Ayra</h1>
+<p class="muted">Hier klären wir die offenen Punkte. Beantworte die Fragen mit einem Klick – Ayra ordnet alles sofort richtig ein. Die Erkennung erfolgt auf dem Rechner, auf dem Ayra läuft. Bitte prüfe die Vorschläge.</p>
+
+<div class="panel">
+  <h2>Intelligente Unterstützung · in Planung</h2>
+  <p class="muted">Später sollen die lokale Erkennung und eine Online-KI bei schwierigen Fragen zusammenarbeiten. Eine Verbindung ist noch nicht eingerichtet. Ob ChatGPT Plus direkt verbunden werden kann, wird später geprüft; die API kann separat Kosten verursachen.</p>
+  <button class="btn ghost" type="button" disabled>ChatGPT später verbinden</button>
+</div>
+{% if not items %}
+  <div class="panel" style="text-align:center;padding:40px">
+    
+    <h2 style="margin:8px 0">Alles aufgeräumt!</h2>
+    <p class="muted">Keine offenen Punkte. Du kannst oben rechts auf „Paket herunterladen" drücken.</p>
+  </div>
+{% else %}
+  <div id="list">
+  {% for it in items %}
+    <div class="q" id="q{{ it.type }}{{ it.id }}">
+      <div class="ask">{{ it.question }}</div>
+      {% if it.sub %}<div class="sub">{{ it.sub }}</div>{% endif %}
+      {% if it.type == 'doc' %}
+        <div>
+          {% for c in cats %}
+            <span class="chip" onclick="answer('set_category', {{ it.id }}, '{{ c.key }}', 'qdoc{{ it.id }}')">{{ c.label }}</span>
+          {% endfor %}
+        </div>
+      {% elif it.type == 'tx' %}
+        <div>
+          <span class="chip" onclick="answer('ignore_tx', {{ it.id }}, '', 'qtx{{ it.id }}')"> Kein Beleg – ignorieren</span>
+
+        </div>
+      {% elif it.type == 'cash' %}
+        <div>
+          <span class="chip" onclick="dismiss('qcash{{ it.id }}')"> Geschäftlich (behalten)</span>
+          <span class="chip" onclick="answer('mark_private', {{ it.id }}, '', 'qcash{{ it.id }}')"> Privat (aus Paket nehmen)</span>
+        </div>
+      {% endif %}
+    </div>
+  {% endfor %}
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function answer(kind, id, category, elId){
+  const fd=new FormData(); fd.append('kind',kind); fd.append('id',id);
+  if(category) fd.append('category',category);
+  await fetch('/assistent/answer',{method:'POST',body:fd});
+  const el=document.getElementById(elId);
+  if(el){ el.style.opacity=.4; setTimeout(()=>el.remove(),300); }
+  toast('Übernommen ');
+  setTimeout(checkEmpty, 600);
+}
+function dismiss(id){ const el=document.getElementById(id); if(el){el.style.opacity=.4; setTimeout(()=>el.remove(),300);} checkEmpty(); }
+async function checkEmpty(){
+  const l=document.getElementById('list');
+  if(l && l.children.length===0){ location.reload(); }
+}
+</script>
+{% endblock %}

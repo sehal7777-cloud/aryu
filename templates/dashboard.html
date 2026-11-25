@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% set active = 'home' %}
+{% block ptitle %}Dashboard{% endblock %}
+{% block title %}Dashboard – Ayra{% endblock %}
+{% block content %}
+{% if not ocr_ready %}<div class="panel" role="alert" style="border-left:4px solid var(--amber)"><b>Belegerkennung nicht verfügbar.</b> Auf dem Ayra-Rechner muss Tesseract OCR mit deutscher Sprache installiert sein.</div>{% endif %}
+
+<div class="panel hero" style="display:flex;gap:20px;align-items:center;flex-wrap:wrap">
+  <div class="grow">
+    <div class="hero-eyebrow">Dein Arbeitsbereich</div><div class="hero-title">Alles im Blick. Alles an einem Ort.</div>
+    <div class="hero-copy">Lade Belege und Kontoauszüge hoch. Ayra erkennt Händler, Datum &amp; Betrag, sortiert in Ordner, gleicht mit der Bank ab und bereitet alles für deinen Steuerberater vor.</div>
+  </div>
+  <div class="hero-actions">
+    <a class="btn hero-action" href="/scan">Scannen</a>
+    <button class="btn hero-action secondary" type="button" onclick="document.getElementById('fileAll').click()">Datei wählen</button>
+  </div>
+</div>
+
+<div class="panel inbox-panel">
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">
+    
+    <h2 style="margin:0">Smart-Inbox · Dateien hinzufügen</h2>
+  </div>
+  <p class="muted" style="margin-top:0">Belege (Foto/PDF) und Bankdateien (CSV/XLS/XLSX) hochladen. PDF-Kontoauszüge bitte separat über „PDF-Kontoauszug“ auswählen. Ergebnisse bitte prüfen.</p>
+  <div class="drop" id="dropAll">
+    <div class="big"> Dateien hierher ziehen oder klicken</div>
+    <div class="muted" style="margin-top:6px">Beleg: JPG · PNG · PDF &nbsp; | &nbsp; Bank: CSV · XLS · XLSX</div>
+    <input type="file" id="fileAll" multiple accept=".jpg,.jpeg,.png,.pdf,.webp,.bmp,.tif,.csv,.txt,.xls,.xlsx" hidden>
+  </div>
+  <div style="margin-top:12px"><button type="button" class="btn ghost sm" onclick="document.getElementById('bankPdf').click()">PDF-Kontoauszug auswählen</button><input type="file" id="bankPdf" accept=".pdf" hidden></div>
+  <div id="inboxResult" class="muted" style="margin-top:10px;font-size:13px;min-height:18px"></div>
+</div>
+
+{% set steps = [
+  ("Belege erfassen", stats.n_docs > 0),
+  ("Bankdatei laden", stats.n_tx > 0),
+  ("Abgleich starten", stats.n_matched > 0 or stats.n_tx == 0),
+  ("Paket erstellen", stats.n_pkgs > 0)
+] %}
+<div class="panel">
+  <h2> Erste Schritte</h2>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
+    {% for label, done in steps %}
+    <div style="display:flex;align-items:center;gap:11px;padding:12px 14px;border:1px solid var(--line);border-radius:13px;background:var(--panel2)">
+      <div style="width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;background:{% if done %}#e7f8ee;color:#047857{% else %}#fff3e9;color:var(--brand-d){% endif %}">{% if done %}{% else %}•{% endif %}</div>
+      <span style="font-weight:600;color:{% if done %}var(--ink){% else %}var(--mut){% endif %}">{{ label }}</span>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="cards">
+  <div class="stat"><div class="n">{{ stats.n_docs }}</div><div class="l">Belege erfasst</div></div>
+  <div class="stat"><div class="n">{{ "%.0f"|format(stats.total) }} €</div><div class="l">Gesamt (Brutto)</div></div>
+  <div class="stat"><div class="n">{{ stats.n_matched }}</div><div class="l">mit Bank abgeglichen</div></div>
+  <div class="stat"><div class="n">{{ stats.n_cash }}</div><div class="l">Barzettel</div></div>
+  <div class="stat"><div class="n">{{ stats.n_tx }}</div><div class="l">Bank-Umsätze</div></div>
+  <div class="stat"><div class="n" style="color:var(--amber)">{{ stats.unmatched_tx }}</div><div class="l">offene Abgleiche</div></div>
+</div>
+
+<div class="split">
+  <div>
+    <div class="panel">
+      <h2> Ausgaben nach Kategorie</h2>
+      {% if stats.per_cat %}
+        {% for cat, n, t in stats.per_cat %}
+          <div style="margin-bottom:13px">
+            <div class="row" style="align-items:center">
+              <span style="flex:0 0 180px;font-size:13.5px;color:var(--ink);font-weight:600">{{ cat }}</span>
+              <div class="grow"><div class="bar" style="width:{{ (t / stats.per_cat[0][2]*100) if stats.per_cat[0][2] > 0 else 0 }}%"></div></div>
+              <span style="flex:0 0 96px;text-align:right;font-weight:800;color:var(--ink)">{{ "%.2f"|format(t) }} €</span>
+            </div>
+            <small class="muted">{{ n }} Beleg(e)</small>
+          </div>
+        {% endfor %}
+      {% else %}
+        <p class="muted">Noch keine Belege. Lade deine ersten Belege in die Smart-Inbox hoch. </p>
+      {% endif %}
+    </div>
+
+    <div class="panel" style="background:linear-gradient(135deg,#eef4ff,#f8fbff);border-color:#dbe6fb">
+      <h2> Bank-Abgleich</h2>
+      <p class="muted" style="margin-top:-4px">{{ stats.n_matched }} Belege automatisch deinen Umsätzen zugeordnet.
+        {% if stats.unmatched_tx %}<b style="color:var(--amber)">{{ stats.unmatched_tx }} offen</b> – prüfen &amp; abschließen.{% else %}Alles erledigt. {% endif %}</p>
+      <div class="row" style="align-items:center;margin-top:6px">
+        <a class="btn blue" href="/bank">Abgleich öffnen</a>
+        <button class="btn ghost" id="miniMatch" onclick="runMatch()">Jetzt abgleichen</button>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="panel">
+      <h2> Letzte Belege <span class="muted" style="font-weight:500;font-size:13px">· automatisch erkannt</span></h2>
+      <table>
+        <tr><th>Händler</th><th>Datum</th><th>Kat.</th><th>Zahlart</th><th style="text-align:right">Betrag</th></tr>
+        {% for d in docs %}
+        <tr onclick="location.href='/doc/{{ d.id }}'" style="cursor:pointer">
+          <td style="font-weight:600;color:var(--ink)">{{ d.vendor or '–' }}{% if d.status=='new' %} <span class="tag" style="background:#fff3e9;color:var(--brand-d)">Automatisch</span>{% endif %}</td>
+          <td class="muted">{{ d.doc_date or '–' }}</td>
+          <td><span class="cat-pill">{{ cat_labels.get(d.category, d.category) }}</span></td>
+          <td>
+            {% if d.payment_type=='bank' %}<span class="tag bank">Bank</span>
+            {% elif d.payment_type=='cash' %}<span class="tag cash">Bar</span>
+            {% else %}<span class="tag unknown">?</span>{% endif %}
+            {% if d.status=='matched' %}<span class="tag matched">abgeglichen</span>{% endif %}
+          </td>
+          <td style="text-align:right;font-weight:700">{{ "%.2f"|format(d.amount or 0) }} €</td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const DOC_EXT=new Set(['.jpg','.jpeg','.png','.pdf','.webp','.bmp','.tif','.tiff']);
+const BANK_EXT=new Set(['.csv','.txt','.xls','.xlsx']);
+async function uploadMixed(files, resultEl){
+  const fdDoc=new FormData(), fdBank=new FormData(); let nd=0,nb=0;
+  for(const f of files){const ext='.'+(f.name.split('.').pop()||'').toLowerCase();if(BANK_EXT.has(ext)){fdBank.append('files',f);nb++;}else{fdDoc.append('files',f);nd++;}}
+  if(!nd&&!nb)return;
+  resultEl.textContent='Dateien werden verarbeitet …';const messages=[];let successful=false, errors=false;
+  try {
+    if(nd){const r=await fetch('/upload',{method:'POST',body:fdDoc});const j=await r.json();(j.results||[]).forEach(x=>{if(x.status==='ok'){successful=true;messages.push((x.name||'Beleg')+' · '+(x.cat||'')+' · '+(x.amount!=null?x.amount.toFixed(2)+' €':''))}else{errors=true;messages.push((x.name||'Datei')+': '+(x.msg||'Nicht verarbeitet'))}});if(!r.ok)errors=true;}
+    if(nb){const r=await fetch('/upload_bank',{method:'POST',body:fdBank});const j=await r.json();messages.push(...(j.msgs||[]));successful=successful||j.imported>0;if(!r.ok)errors=true;}
+    resultEl.textContent=messages.join(' | ')||'Keine Dateien verarbeitet.';
+    if(successful&&!errors){toast('Verarbeitet. Bitte Ergebnisse prüfen.');setTimeout(()=>location.reload(),2500)}
+  }catch(e){resultEl.textContent='Verbindung fehlgeschlagen. Bitte erneut versuchen und prüfen, ob Dateien bereits gespeichert wurden.';}
+}
+document.getElementById('bankPdf').addEventListener('change',async e=>{
+  if(!e.target.files.length)return;
+  const result=document.getElementById('inboxResult'), fd=new FormData();fd.append('files',e.target.files[0]);result.textContent='Kontoauszug wird verarbeitet …';
+  try{const r=await fetch('/upload_bank',{method:'POST',body:fd});const data=await r.json();result.textContent=(data.msgs||[]).join(' · ');if(data.imported)setTimeout(()=>location.reload(),1800)}catch(err){result.textContent='Der Upload ist fehlgeschlagen.'}e.target.value='';
+});
+const fa=document.getElementById('fileAll');
+fa.addEventListener('change',()=>uploadMixed(fa.files,document.getElementById('inboxResult')));
+function setupDrop(zone,input){
+  zone.addEventListener('dragover',e=>{e.preventDefault();zone.classList.add('hover');});
+  zone.addEventListener('dragleave',()=>zone.classList.remove('hover'));
+  zone.addEventListener('drop',e=>{e.preventDefault();zone.classList.remove('hover');
+    input.files=e.dataTransfer.files;input.dispatchEvent(new Event('change'));});
+  zone.addEventListener('click',()=>input.click());
+}
+setupDrop(document.getElementById('dropAll'),fa);
+async function runMatch(){
+  const b=document.getElementById('miniMatch'); if(b){b.disabled=true;b.textContent='⏳ gleiche ab …';}
+  try{ await fetch('/match',{method:'POST'}); toast('Abgleich fertig!'); setTimeout(()=>location.reload(),900); }
+  catch(e){ toast('Fehler: '+e); } finally{ if(b){b.disabled=false;b.textContent='Jetzt abgleichen';} }
+}
+</script>
+{% endblock %}

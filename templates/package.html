@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% set active = 'package' %}
+{% block ptitle %}Paket &amp; DATEV{% endblock %}
+{% block title %}Paket & DATEV – Ayra{% endblock %}
+{% block content %}
+{% for category, message in get_flashed_messages(with_categories=true) %}<div class="panel" role="status" style="border-left:4px solid var(--brand)">{{ message }}</div>{% endfor %}
+<h1> Steuerberater-Paket & DATEV</h1>
+<p class="muted">Am Monatsende (oder für jeden Zeitraum) baust du mit einem Klick das fertige Paket: alle Belege sauber in Kategorie-Ordnern + Excel-Auswertung + PDF-Deckblatt. Oder direkt das DATEV-Format für deine Kanzlei.</p>
+
+<div class="split">
+  <div>
+    <div class="panel">
+      <h2 style="margin-top:0">1 · Steuerberater-Paket (Excel + PDF + Belege)</h2>
+      <form method="POST" action="/package">
+        <label class="kpi">Zeitraum</label>
+        <select name="period" style="margin-bottom:12px">
+          {% for p in periods %}
+            <option value="{{ p }}">{% if p=='all' %}Alle Belege (gesamt){% else %}{{ p }}{% endif %}</option>
+          {% endfor %}
+        </select>
+        <div class="row" style="align-items:center;margin-bottom:12px">
+          <label style="flex:1;display:flex;gap:8px;align-items:center;font-size:13.5px;color:var(--mut)">
+            <input type="checkbox" name="anonymize" style="width:auto"> Notizen/OCR anonymisieren (nur Händler+Betrag)
+          </label>
+          <label style="flex:1;display:flex;gap:8px;align-items:center;font-size:13.5px;color:var(--mut)">
+            <input type="checkbox" name="exclude_private" style="width:auto"> Private Belege ausschließen
+          </label>
+        </div>
+        <button class="btn green" type="submit"> Paket erstellen & herunterladen</button>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h2 style="margin-top:0">2 · DATEV-Buchungsstapel (für die Kanzlei)</h2>
+      <form method="POST" action="/datev">
+        <label class="kpi">Zeitraum</label>
+        <select name="period" style="margin-bottom:12px">
+          {% for p in periods %}
+            <option value="{{ p }}">{% if p=='all' %}Alle Belege (gesamt){% else %}{{ p }}{% endif %}</option>
+          {% endfor %}
+        </select>
+        <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;color:var(--mut);margin-bottom:12px">
+          <input type="checkbox" name="exclude_private" style="width:auto"> Private Belege ausschließen
+        </label>
+        <button class="btn blue" type="submit"> DATEV-Export herunterladen</button>
+      </form>
+      <p class="muted" style="font-size:12.5px;margin-top:10px">Erzeugt eine DATEV-EXTF-CSV (SKR03-Konten) + Belege. Kontonummern sind in <code>engine.py</code> anpassbar.</p>
+    </div>
+  </div>
+
+  <div>
+    <div class="panel">
+      <h2 style="margin-top:0">3 · Bisher erstellte Pakete</h2>
+      <table>
+        <tr><th>Zeitraum</th><th>Erstellt</th><th>Belege</th><th>Betrag</th><th></th></tr>
+        {% for p in pkgs %}
+        <tr>
+          <td>{{ p.period_label }}</td>
+          <td class="muted">{{ p.created_at[:16] }}</td>
+          <td>{{ p.doc_count }}</td>
+          <td>{{ "%.2f"|format(p.total) }} €</td>
+          <td><a class="btn sm blue" href="/packages/{{ p.id }}/download" aria-label="Paket herunterladen">Herunterladen</a></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="muted">Noch keine Pakete erstellt.</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+
+    <div class="panel">
+      <h2 style="margin-top:0">Was im Paket drin ist</h2>
+      <ul class="muted" style="font-size:14px;line-height:1.7">
+        <li> <b>Belege/</b> – jeder Beleg als PDF/JPG, umbenannt <code>Datum_Haendler_Betrag</code>, sortiert in Kategorie-Ordner</li>
+        <li> <b>Auswertung_*.xlsx</b> – Datum, Kategorie, Händler, Brutto, MwSt, Netto, Zahlart + Kategorie-Übersicht</li>
+        <li> <b>Deckblatt_*.pdf</b> – Zusammenfassung & Summen</li>
+        <li>Der DATEV-Buchungsstapel wird über den separaten DATEV-Export erstellt.</li>
+      </ul>
+      <p class="muted" style="font-size:12.5px">Alles als eine ZIP – fertig zum Weiterleiten an deinen Steuerberater. </p>
+    </div>
+  </div>
+</div>
+{% endblock %}

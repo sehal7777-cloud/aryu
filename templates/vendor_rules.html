@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% set active = 'rules' %}
+{% block ptitle %}Gelernte Händler{% endblock %}
+{% block title %}Gelernte Händler{% endblock %}
+{% block content %}
+<h1>Gelernte Händler-Regeln</h1>
+<p class="muted">Jedes Mal, wenn du einen Beleg korrigierst, merkt sich der Buchhalter: „Händler X gehört zu Kategorie Y". Beim nächsten Mal wird dieser Händler sofort richtig einsortiert – ganz ohne Regelwerk pflegen.</p>
+
+<div class="panel">
+<table>
+  <tr><th>Händler (Schlüssel)</th><th>Kategorie</th><th>gelernt</th><th></th></tr>
+  {% for r in rules %}
+  <tr>
+    <td>{{ r.vendor_key }}</td>
+    <td><span class="cat-pill">{{ cat_labels.get(r.category, r.category) }}</span></td>
+    <td class="muted">{{ r.count }}×</td>
+    <td>
+      <form method="POST" action="/vendor_rules/{{ r.vendor_key }}/delete" style="display:inline" onsubmit="return confirm('Regel löschen?')">
+        <button class="btn ghost sm" type="submit" aria-label="Regel löschen">Löschen</button>
+      </form>
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="4" class="muted">Noch keine Regeln. Korrigiere einen Beleg, dann erscheint er hier.</td></tr>
+  {% endfor %}
+</table>
+</div>
+{% endblock %}
