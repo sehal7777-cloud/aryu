@@ -31,16 +31,17 @@ window.AyraVision=(()=>{
  }
  function detect(canvas){
   const cv=window.cv;if(!cv||!cv.Mat)throw new Error('Ränderkennung nicht bereit.');
-  let src,gray,blur,edges,kernel;let best=null,bestScore=0;
+  let src,gray,blur,edges,kernel,enhanced,clahe;let best=null,bestScore=0;
   try{
    src=cv.imread(canvas);gray=new cv.Mat();blur=new cv.Mat();edges=new cv.Mat();kernel=cv.Mat.ones(3,3,cv.CV_8U);
    cv.cvtColor(src,gray,cv.COLOR_RGBA2GRAY);cv.GaussianBlur(gray,blur,new cv.Size(5,5),0,0,cv.BORDER_DEFAULT);
    const frameArea=canvas.width*canvas.height;
    // The second, more sensitive pass also finds lower-contrast paper edges.
-   for(const [low,high] of [[45,140],[15,50]]){
+   for(const [low,high,enhance] of [[45,140,false],[15,50,false],[15,50,true]]){
+    if(enhance){if(best)break;clahe=new cv.CLAHE(2.0,new cv.Size(8,8));enhanced=new cv.Mat();clahe.apply(gray,enhanced);cv.GaussianBlur(enhanced,blur,new cv.Size(5,5),0,0,cv.BORDER_DEFAULT)}
     let contours=new cv.MatVector(),hierarchy=new cv.Mat();
     try{
-     cv.Canny(blur,edges,low,high);cv.dilate(edges,edges,kernel);cv.findContours(edges,contours,hierarchy,cv.RETR_LIST,cv.CHAIN_APPROX_SIMPLE);
+     cv.Canny(blur,edges,low,high);if(enhance)cv.morphologyEx(edges,edges,cv.MORPH_CLOSE,kernel);cv.dilate(edges,edges,kernel);cv.findContours(edges,contours,hierarchy,cv.RETR_LIST,cv.CHAIN_APPROX_SIMPLE);
      for(let i=0;i<contours.size();i++){
       let contour=contours.get(i),approx=new cv.Mat();
       try{
@@ -58,7 +59,7 @@ window.AyraVision=(()=>{
     }finally{contours.delete();hierarchy.delete()}
    }
    return best;
-  }finally{for(const m of [src,gray,blur,edges,kernel])if(m)m.delete()}
+  }finally{for(const m of [src,gray,blur,edges,kernel,enhanced,clahe])if(m)m.delete()}
  }
  function warp(img,points){
   if(!valid(points))throw new Error('Die Ecken bilden keinen gültigen Beleg. Bitte korrigiere den Rahmen.');

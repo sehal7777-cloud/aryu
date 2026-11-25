@@ -25,3 +25,8 @@ Die Ränderkennung und das Entzerren laufen lokal im Browser mit OpenCV.js (Apac
 
 ## Kameralicht
 Wenn das Handy und sein Browser die Taschenlampe über die Kamera-Schnittstelle freigeben, erscheint im Kamerabild „Licht einschalten“. Das Licht wird beim Schließen der Kamera ausgeschaltet. Falls die Schnittstelle oder die Hardware das nicht unterstützt, ist der Knopf deaktiviert; verwende dann eine helle Umgebung. Die Unterstützung insbesondere auf einem echten iPhone wurde noch nicht geprüft. Der Test für Ein-/Ausschalten nutzte eine simulierte Kamera mit nachgebildeter Lichtfunktion. Auch mit Licht können OCR-Fehler auftreten, und Reflexionen können die Erkennung verschlechtern. Bitte alle erkannten Werte vor der Buchhaltung prüfen.
+
+## Kamera auf dem Handy
+Das Kamerafenster öffnet bildschirmfüllend. Der Auslöser und „Abbrechen“ bleiben unten sichtbar; erkannte Belegkanten werden orange eingeblendet. Wenn keine Kanten angezeigt werden, hat die Automatik noch keinen sicheren Rahmen gefunden. Helle oder durchscheinende Belege auf ähnlich hellem Untergrund können schwierig sein: Lege sie auf eine dunkle, matte Fläche und zeige alle Ecken. Die Erkennung nutzt bei Bedarf zusätzlich eine lokale Kontrastverstärkung, sie bleibt aber fehlbar. Du kannst manuell auslösen und die Ecken kontrollieren.
+
+Die Kameraansicht und Auslösung wurden in simulierten Browser-Tests überprüft; die neue Version und die Erkennung des konkreten iPhone-Belegs wurden nicht auf einem physischen iPhone bestätigt. Auf Railway erscheint eine Änderung erst nach erneutem Deployment. Keine echten persönlichen Daten in der ungeschützten Demo.

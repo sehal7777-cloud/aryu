@@ -1,6 +1,8 @@
 'use strict';
 (() => {
  const $=id=>document.getElementById(id),panels=['startPanel','cameraPanel','previewPanel','batchPanel','resultPanel'];
+ // Place the full-screen camera outside translucent cards, which otherwise clip fixed elements.
+ document.body.appendChild($('cameraPanel'));
  const V=window.AyraVision;let stream=null,facing='environment',sourceFile=null,imageUrl=null,activeHandle=null,busy=false,visionOk=false,liveTimer=null,detectedLive=null;
  let points=whole(), torchOn=false, torchBusy=false, autoMode=true, stableFrames=0, previousEdges=null, capturing=false;
  let pages=[], pdfLoader=null; const MAX_PAGES=8;
@@ -61,12 +63,12 @@
      const movement=previousEdges?Math.max(...found.map((p,i)=>Math.hypot(p.x-previousEdges[i].x,p.y-previousEdges[i].y))):Infinity;
      stableFrames=movement<.015?stableFrames+1:1;previousEdges=found.map(p=>({...p}));
      if(autoMode){const remaining=Math.max(0,4-stableFrames);$('cameraHint').textContent=remaining?'Ränder erkannt – kurz stillhalten …':'Aufnahme wird erstellt …';if(stableFrames>=4){takePhoto();return}}
-    }else{stableFrames=0;previousEdges=null;$('liveOutline').setAttribute('hidden','');$('cameraGuide').hidden=false;$('cameraHint').textContent='Alle vier Ecken zeigen und für Kontrast sorgen'}
+    }else{stableFrames=0;previousEdges=null;$('liveOutline').setAttribute('hidden','');$('cameraGuide').hidden=false;$('cameraHint').textContent='Suche Belegkanten – dunkle Unterlage hilft'}
    }
   }catch(e){stableFrames=0;previousEdges=null;$('liveOutline').setAttribute('hidden','');$('cameraHint').textContent='Ränder manuell nach der Aufnahme prüfen'}
   liveTimer=setTimeout(liveLoop,450);
  }
- function updateAuto(){const button=$('autoBtn');button.setAttribute('aria-pressed',String(autoMode));button.textContent=autoMode?'Automatik an':'Automatik aus';stableFrames=0;previousEdges=null}
+ function updateAuto(){const button=$('autoBtn');button.setAttribute('aria-pressed',String(autoMode));button.textContent=autoMode?'Automatik an':'Automatik aus';stableFrames=0;previousEdges=null;if(stream)$('cameraHint').textContent=detectedLive?(autoMode?'Ränder erkannt – kurz stillhalten …':'Ränder erkannt – Aufnahme antippen'):'Suche Belegkanten – dunkle Unterlage hilft'}
  async function startCamera(){
   status('');stopCamera();
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){status('Die Kamera ist nicht verfügbar. Öffne Ayra über HTTPS oder wähle ein Bild aus.');show(pages.length?'batchPanel':'startPanel',pages.length?'Seiten':'Bereit');return}
