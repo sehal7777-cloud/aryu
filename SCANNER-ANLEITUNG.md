@@ -33,3 +33,8 @@ Die Kameraansicht und Auslösung wurden in simulierten Browser-Tests überprüft
 
 ## Ränder bei wenig Kontrast
 Wenn die ersten Erkennungsdurchläufe keinen Beleg finden, werden weitere lokal kontrastverstärkte Bildvarianten mit angepasster Glättung geprüft. Das kann bei hellem Papier auf hellem Hintergrund helfen, garantiert aber keine zuverlässige Erkennung; auch andere rechteckige Objekte können erkannt werden. Die Ecken immer kontrollieren. Mit einem bereitgestellten iPhone-Foto und einer daraus simulierten Kameraszene wurde die Erkennung erfolgreich getestet; reale Kamera, Bewegung und Fokus auf einem iPhone müssen zusätzlich geprüft werden.
+
+## Abstand und Winkel
+Die Ränderkennung prüft mehrere Bildverarbeitungsvarianten, um helle und schräge Belege besser zu finden. Das Kamerabild wird mit bis zu 2560 × 1920 Pixeln angefragt; das Gerät und der Browser entscheiden selbst, welche Auflösung tatsächlich geliefert wird. Automatik fordert bei sehr kleinen oder stark außermittigen erkannten Rahmen zum Näherkommen bzw. mittigen Ausrichten auf. Das ist ein grober Größenhinweis, keine Messung von Schärfe oder korrekten Kanten. Der manuelle Auslöser bleibt verfügbar.
+
+Tests mit künstlich skalierten, gedrehten und perspektivisch veränderten Varianten eines einzelnen Nutzerfotos verbessern die Abdeckung, sind keine unabhängigen echten Kameratests. Bei einem extremen Winkel und zu nahen/angeschnittenen Motiven traten Fehler bzw. fehlende Erkennung auf. Andere Objekte können mit einem Beleg verwechselt werden. Rahmen und Lesbarkeit bitte kontrollieren. Physische iPhone-/Safari-Tests fehlen.

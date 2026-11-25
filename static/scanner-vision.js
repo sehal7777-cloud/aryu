@@ -31,17 +31,24 @@ window.AyraVision=(()=>{
  }
  function detect(canvas){
   const cv=window.cv;if(!cv||!cv.Mat)throw new Error('Ränderkennung nicht bereit.');
-  let src,gray,blur,edges,kernel,closeKernel,enhanced,clahe;let best=null,bestScore=0;
+  let src,gray,blur,edges,kernel,closeKernel,enhanced,enhancedStrong,enhancedMax,clahe,claheStrong,claheMax;let best=null,bestScore=0;
   try{
    src=cv.imread(canvas);gray=new cv.Mat();blur=new cv.Mat();edges=new cv.Mat();kernel=cv.Mat.ones(3,3,cv.CV_8U);
    cv.cvtColor(src,gray,cv.COLOR_RGBA2GRAY);cv.GaussianBlur(gray,blur,new cv.Size(5,5),0,0,cv.BORDER_DEFAULT);
    const frameArea=canvas.width*canvas.height;
-   // The second, more sensitive pass also finds lower-contrast paper edges.
-   for(const [low,high,enhance] of [[45,140,0],[15,50,0],[20,60,1],[25,75,2]]){
-    if(enhance){if(best)break;if(!clahe){clahe=new cv.CLAHE(2.0,new cv.Size(8,8));enhanced=new cv.Mat();clahe.apply(gray,enhanced);closeKernel=cv.Mat.ones(7,7,cv.CV_8U)}const size=enhance===1?9:5;cv.GaussianBlur(enhanced,blur,new cv.Size(size,size),0,0,cv.BORDER_DEFAULT)}
+   // Test different strengths and edge joins; the largest valid quadrilateral
+   // is a candidate, not a guarantee that it is the document.
+   const modes=[[45,140,0,5,0],[15,50,0,5,0],[20,60,1,9,7],[25,75,1,5,3],[15,50,1,9,3],[25,75,1,9,7],[20,60,2,9,3],[25,75,3,9,3],[10,40,1,9,3]];
+   for(const [low,high,enhance,size,closing] of modes){
+    if(enhance){
+     if(!clahe){clahe=new cv.CLAHE(2.0,new cv.Size(8,8));enhanced=new cv.Mat();clahe.apply(gray,enhanced);closeKernel=cv.Mat.ones(7,7,cv.CV_8U)}
+     if(enhance===2&&!claheStrong){claheStrong=new cv.CLAHE(4.0,new cv.Size(8,8));enhancedStrong=new cv.Mat();claheStrong.apply(gray,enhancedStrong)}
+     if(enhance===3&&!claheMax){claheMax=new cv.CLAHE(8.0,new cv.Size(8,8));enhancedMax=new cv.Mat();claheMax.apply(gray,enhancedMax)}
+     cv.GaussianBlur(enhance===3?enhancedMax:enhance===2?enhancedStrong:enhanced,blur,new cv.Size(size,size),0,0,cv.BORDER_DEFAULT)
+    }
     let contours=new cv.MatVector(),hierarchy=new cv.Mat();
     try{
-     cv.Canny(blur,edges,low,high);if(enhance)cv.morphologyEx(edges,edges,cv.MORPH_CLOSE,enhance===1?closeKernel:kernel);cv.dilate(edges,edges,kernel);cv.findContours(edges,contours,hierarchy,cv.RETR_LIST,cv.CHAIN_APPROX_SIMPLE);
+     cv.Canny(blur,edges,low,high);if(closing)cv.morphologyEx(edges,edges,cv.MORPH_CLOSE,closing===7?closeKernel:kernel);cv.dilate(edges,edges,kernel);cv.findContours(edges,contours,hierarchy,cv.RETR_LIST,cv.CHAIN_APPROX_SIMPLE);
      for(let i=0;i<contours.size();i++){
       let contour=contours.get(i),approx=new cv.Mat();
       try{
@@ -59,7 +66,7 @@ window.AyraVision=(()=>{
     }finally{contours.delete();hierarchy.delete()}
    }
    return best;
-  }finally{for(const m of [src,gray,blur,edges,kernel,closeKernel,enhanced,clahe])if(m)m.delete()}
+  }finally{for(const m of [src,gray,blur,edges,kernel,closeKernel,enhanced,enhancedStrong,enhancedMax,clahe,claheStrong,claheMax])if(m)m.delete()}
  }
  function warp(img,points){
   if(!valid(points))throw new Error('Die Ecken bilden keinen gültigen Beleg. Bitte korrigiere den Rahmen.');

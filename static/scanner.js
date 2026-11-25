@@ -47,6 +47,7 @@
   el.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();adjust(i,points[i].x+(e.key==='ArrowRight'?.01:e.key==='ArrowLeft'?-.01:0),points[i].y+(e.key==='ArrowDown'?.01:e.key==='ArrowUp'?-.01:0))});
  });
  function smallCanvas(source,w,h){let scale=Math.min(1,700/Math.max(w,h));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale));c.getContext('2d',{willReadFrequently:true}).drawImage(source,0,0,c.width,c.height);return c}
+ function areaOf(points){return Math.abs(points.reduce((a,p,i)=>a+p.x*points[(i+1)%4].y-p.y*points[(i+1)%4].x,0))/2}
  function showLiveOutline(found){
   const video=$('video'),frame=$('cameraFrame'),vr=video.getBoundingClientRect(),fr=frame.getBoundingClientRect();
   const scale=Math.min(vr.width/video.videoWidth,vr.height/video.videoHeight),w=video.videoWidth*scale,h=video.videoHeight*scale,ox=vr.left-fr.left+(vr.width-w)/2,oy=vr.top-fr.top+(vr.height-h)/2;
@@ -62,7 +63,7 @@
      showLiveOutline(found);
      const movement=previousEdges?Math.max(...found.map((p,i)=>Math.hypot(p.x-previousEdges[i].x,p.y-previousEdges[i].y))):Infinity;
      stableFrames=movement<.015?stableFrames+1:1;previousEdges=found.map(p=>({...p}));
-     if(autoMode){const remaining=Math.max(0,4-stableFrames);$('cameraHint').textContent=remaining?'Ränder erkannt – kurz stillhalten …':'Aufnahme wird erstellt …';if(stableFrames>=4){takePhoto();return}}
+     if(autoMode){if(areaOf(found)<.075){stableFrames=0;$('cameraHint').textContent='Für ein lesbares Foto näher heran';}else if(found.reduce((n,p)=>n+p.x,0)/4<.20||found.reduce((n,p)=>n+p.x,0)/4>.75||found.reduce((n,p)=>n+p.y,0)/4<.20||found.reduce((n,p)=>n+p.y,0)/4>.75){stableFrames=0;$('cameraHint').textContent='Beleg vollständig mittig ausrichten';}else{const remaining=Math.max(0,4-stableFrames);$('cameraHint').textContent=remaining?'Ränder erkannt – kurz stillhalten …':'Aufnahme wird erstellt …';if(stableFrames>=4){takePhoto();return}}}
     }else{stableFrames=0;previousEdges=null;$('liveOutline').setAttribute('hidden','');$('cameraGuide').hidden=false;$('cameraHint').textContent='Suche Belegkanten – dunkle Unterlage hilft'}
    }
   }catch(e){stableFrames=0;previousEdges=null;$('liveOutline').setAttribute('hidden','');$('cameraHint').textContent='Ränder manuell nach der Aufnahme prüfen'}
@@ -72,7 +73,7 @@
  async function startCamera(){
   status('');stopCamera();
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){status('Die Kamera ist nicht verfügbar. Öffne Ayra über HTTPS oder wähle ein Bild aus.');show(pages.length?'batchPanel':'startPanel',pages.length?'Seiten':'Bereit');return}
-  try{status('Kamera wird geöffnet …');stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1440}}});$('video').srcObject=stream;show('cameraPanel','Kamera');await $('video').play();updateTorchUI(stream.getVideoTracks()[0]);status('');$('cameraHint').textContent=visionOk?'Ränder werden gesucht …':'Ränderkennung wird vorbereitet …';if(visionOk)startLive()}
+  try{status('Kamera wird geöffnet …');stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:2560},height:{ideal:1920}}});$('video').srcObject=stream;show('cameraPanel','Kamera');await $('video').play();updateTorchUI(stream.getVideoTracks()[0]);status('');$('cameraHint').textContent=visionOk?'Ränder werden gesucht …':'Ränderkennung wird vorbereitet …';if(visionOk)startLive()}
   catch(e){stopCamera();show(pages.length?'batchPanel':'startPanel',pages.length?'Seiten':'Bereit');status('Kamera konnte nicht geöffnet werden. Bitte Kamera-Berechtigung prüfen oder ein Foto auswählen.')}
  }
  async function detectImage(){
