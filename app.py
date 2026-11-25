@@ -65,8 +65,9 @@ def upload():
             if "error" in doc and doc["error"] == "duplicate":
                 results.append({"name": f.filename, "status": "dup", "msg": "Duplikat (schon vorhanden)"})
             else:
-                results.append({"name": doc["vendor"] or f.filename, "status": "ok",
+                results.append({"id": doc["id"], "name": doc["vendor"] or f.filename, "status": "ok",
                                 "cat": E.CAT_LABEL.get(doc["category"], doc["category"]),
+                                "needs_category": doc["category"] == "sonstiges",
                                 "amount": doc["amount"], "date": doc["doc_date"]})
         except Exception as e:
             results.append({"name": f.filename, "status": "error", "msg": str(e)[:200]})

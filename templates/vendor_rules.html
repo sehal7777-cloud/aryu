@@ -7,13 +7,13 @@
 <p class="muted">Jedes Mal, wenn du einen Beleg korrigierst, merkt sich der Buchhalter: „Händler X gehört zu Kategorie Y". Beim nächsten Mal wird dieser Händler sofort richtig einsortiert – ganz ohne Regelwerk pflegen.</p>
 
 <div class="panel">
-<table>
+<div class="table-wrap"><table class="responsive-table">
   <tr><th>Händler (Schlüssel)</th><th>Kategorie</th><th>gelernt</th><th></th></tr>
   {% for r in rules %}
   <tr>
-    <td>{{ r.vendor_key }}</td>
-    <td><span class="cat-pill">{{ cat_labels.get(r.category, r.category) }}</span></td>
-    <td class="muted">{{ r.count }}×</td>
+    <td data-label="Händler"><span class="cell-value">{{ r.vendor_key }}</span></td>
+    <td data-label="Kategorie"><span class="cell-value"><span class="cat-pill">{{ cat_labels.get(r.category, r.category) }}</span></span></td>
+    <td class="muted" data-label="Gelernt"><span class="cell-value">{{ r.count }}×</span></td>
     <td>
       <form method="POST" action="/vendor_rules/{{ r.vendor_key }}/delete" style="display:inline" onsubmit="return confirm('Regel löschen?')">
         <button class="btn ghost sm" type="submit" aria-label="Regel löschen">Löschen</button>
@@ -23,6 +23,6 @@
   {% else %}
   <tr><td colspan="4" class="muted">Noch keine Regeln. Korrigiere einen Beleg, dann erscheint er hier.</td></tr>
   {% endfor %}
-</table>
+</table></div>
 </div>
 {% endblock %}

@@ -7,31 +7,31 @@
 <p class="muted">Hier siehst du alles, was der Buchhalter erkannt hat. Klick auf einen Beleg, um Händler, Datum, Betrag &amp; Kategorie zu korrigieren – der Buchhalter lernt dabei deine Händler. <span style="color:var(--brand-d)">Automatisch erkannt</span>.</p>
 
 <div class="panel">
-  <div class="row" style="align-items:center;margin-bottom:14px">
+  <div class="review-actions">
     <div class="grow">
       <input id="search" placeholder="Suchen nach Händler, Datum, Betrag, Kategorie …" oninput="filterRows()">
     </div>
     <a class="btn ghost sm" href="/ordner"> Tisch ansehen</a>
   </div>
-  <table id="docTable">
+  <div class="table-wrap"><table class="responsive-table" id="docTable">
     <tr><th>ID</th><th>Händler</th><th>Datum</th><th>Kategorie</th><th>Zahlart</th><th style="text-align:right">Betrag</th><th></th></tr>
     {% for d in docs %}
     <tr onclick="location.href='/doc/{{ d.id }}'" style="cursor:pointer">
-      <td class="muted">#{{ d.id }}</td>
-      <td>{{ d.vendor or '–' }}{% if d.status=='new' %} <span class="tag" style="background:#fff3e9;color:var(--brand-d)">Automatisch</span>{% endif %}</td>
-      <td>{{ d.doc_date or '–' }}</td>
-      <td><span class="cat-pill">{{ cat_labels.get(d.category, d.category) }}</span></td>
-      <td>
+      <td class="muted" data-label="ID"><span class="cell-value">#{{ d.id }}</span></td>
+      <td data-label="Händler"><span class="cell-value">{{ d.vendor or '–' }}{% if d.status=='new' %} <span class="tag" style="background:#fff3e9;color:var(--brand-d)">Automatisch</span>{% endif %}</span></td>
+      <td data-label="Datum"><span class="cell-value">{{ d.doc_date or '–' }}</span></td>
+      <td data-label="Kategorie"><span class="cell-value"><span class="cat-pill">{{ cat_labels.get(d.category, d.category) }}</span></span></td>
+      <td data-label="Zahlart"><span class="cell-value">
         {% if d.payment_type=='bank' %}<span class="tag bank">Bank</span>
         {% elif d.payment_type=='cash' %}<span class="tag cash">Bar</span>
         {% else %}<span class="tag unknown">?</span>{% endif %}
         {% if d.status=='matched' %}<span class="tag matched">abgeglichen</span>{% endif %}
-      </td>
-      <td style="text-align:right">{{ "%.2f"|format(d.amount or 0) }} €</td>
+      </span></td>
+      <td style="text-align:right" data-label="Betrag"><span class="cell-value">{{ "%.2f"|format(d.amount or 0) }} €</span></td>
       <td><a class="btn sm ghost" href="/doc/{{ d.id }}">öffnen</a></td>
     </tr>
     {% endfor %}
-  </table>
+  </table></div>
 </div>
 {% endblock %}
 

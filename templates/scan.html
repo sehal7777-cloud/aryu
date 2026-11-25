@@ -1,81 +1,43 @@
 {% extends "base.html" %}
 {% set active = 'scan' %}
 {% block ptitle %}Scannen{% endblock %}
-{% block title %}Scannen – Ayra{% endblock %}
+{% block title %}Beleg scannen – Ayra{% endblock %}
 {% block content %}
-<h1> Beleg scannen</h1>
-<p class="muted">Halte den Beleg ruhig in die Kamera, frame ihn gut aus und drücke <b>Aufnahme</b>. Der Buchhalter liest Händler, Datum & Betrag automatisch aus. Die Verarbeitung läuft auf dem Rechner, auf dem Ayra gestartet ist. Für die Kamera ist eine sichere HTTPS-Verbindung erforderlich.</p>
-
-<div class="panel camwrap">
-  <video id="video" autoplay playsinline width="100%"></video>
-  <canvas id="canvas" style="display:none"></canvas>
-  <div class="row" style="align-items:center">
-    <button class="btn big" id="startBtn" type="button" onclick="startCam()"> Kamera starten</button>
-    <button class="btn primary big" id="shotBtn" type="button" onclick="capture()" disabled> Aufnahme</button>
-    <button class="btn ghost" id="switchBtn" type="button" onclick="switchCam()" disabled> Kamera wechseln</button>
-  </div>
-  <div id="status" class="muted">Kamera wird erst auf Knopfdruck gestartet (Datenschutz).</div>
-  <div class="muted" style="font-size:13px">Keine Kamera? Dann <a href="/">Datei hochladen</a> oder <button class="btn sm ghost" type="button" onclick="document.getElementById('fileFallback').click()"> Foto/PDF auswählen</button></div>
-  <input type="file" id="fileFallback" accept=".jpg,.jpeg,.png,.pdf" hidden>
+<div class="scan-page">
+  <div class="scan-heading"><div><div class="scan-eyebrow">BELEGE ERFASSEN</div><h1>Dein Beleg. Ganz einfach.</h1><p>Aufnehmen, prüfen und übernehmen. Ayra liest den Beleg und legt ihn im passenden Ordner ab.</p></div><a href="/review" class="scan-link">Alle Belege ansehen →</a></div>
+  <section class="scan-card" aria-labelledby="scan-title">
+    <div class="scan-card-head"><div><span class="scan-step">AYRA SCANNER</span><h2 id="scan-title">Beleg scannen</h2></div><span class="scan-indicator" id="phaseLabel">Bereit</span></div>
+    <div id="startPanel" class="scanner-start">
+      <div class="scanner-symbol" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M8 17v-5a4 4 0 0 1 4-4h5M31 8h5a4 4 0 0 1 4 4v5M40 31v5a4 4 0 0 1-4 4h-5M17 40h-5a4 4 0 0 1-4-4v-5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><path d="M16 18h16M16 24h16M16 30h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+      <h3>Alles beginnt mit einem Foto.</h3><p>Lege den Beleg auf eine ruhige, gut beleuchtete Fläche. Ayra versucht die Ränder zu erkennen. Du kannst sie vor dem Speichern prüfen und korrigieren.</p>
+      <div class="scanner-actions"><button class="btn scan-primary" id="startBtn" type="button">Kamera öffnen</button><button class="btn ghost scan-secondary" id="pickBtn" type="button">Bild oder PDF auswählen</button></div>
+      <p class="scanner-note">Die Kamera startet erst mit deiner Erlaubnis. Ein Bild wird erst nach deiner Bestätigung hochgeladen.</p>
+    </div>
+    <div id="cameraPanel" hidden>
+      <div class="camera-frame" id="cameraFrame"><video id="video" autoplay playsinline muted></video><button type="button" class="camera-auto" id="autoBtn" aria-pressed="true">Automatik an</button><button type="button" class="camera-torch" id="torchBtn" disabled aria-pressed="false" aria-describedby="torchInfo">Licht prüfen …</button><div class="camera-guide" id="cameraGuide" aria-hidden="true"></div><svg id="liveOutline" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true" hidden><polygon id="livePolygon"></polygon></svg><span class="camera-hint" id="cameraHint">Ränderkennung wird vorbereitet …</span></div>
+      <p class="camera-help">Halte das Handy ruhig. Achte auf Licht und darauf, dass alle vier Ecken sichtbar sind.<br><span id="torchInfo" role="status" aria-live="polite"></span></p>
+      <div class="camera-actions"><button class="btn ghost" id="cancelCamera" type="button">Abbrechen</button><button class="shutter" id="captureBtn" type="button" aria-label="Foto aufnehmen"><span></span></button><button class="btn ghost" id="switchBtn" type="button">Kamera wechseln</button></div>
+    </div>
+    <div id="previewPanel" hidden>
+      <div class="preview-head"><div><strong>Stimmen die Ränder?</strong><p id="cropHint">Prüfe den Vorschlag. Wenn er falsch ist, ziehe die vier Ecken an die Belegkanten.</p></div><div class="edge-actions"><button type="button" class="btn ghost sm" id="detectAgain">Erneut erkennen</button><button type="button" class="btn ghost sm" id="resetCrop">Ganzes Bild</button></div></div>
+      <div class="preview-wrap" id="previewWrap"><img id="previewImage" alt="Aufnahme des Belegs"><svg id="cropOverlay" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="Ausschnitt anpassen"><path id="cropMask" fill="rgba(30,20,12,.40)" fill-rule="evenodd"></path><polygon id="cropBorder" fill="none" stroke="white" stroke-width="5" vector-effect="non-scaling-stroke"></polygon><circle data-handle="tl" r="23"></circle><circle data-handle="tr" r="23"></circle><circle data-handle="br" r="23"></circle><circle data-handle="bl" r="23"></circle></svg></div>
+      <div class="pdf-preview" id="pdfPreview" hidden><strong>PDF ausgewählt</strong><span id="pdfName"></span><p>PDFs werden ohne Zuschneiden übernommen.</p></div>
+      <p class="preview-helper" id="batchHint">Mehrere Seiten eines Belegs? Tippe auf „Seite hinzufügen“.</p>
+      <div class="preview-actions preview-actions-three"><button class="btn ghost" id="retakeBtn" type="button">Erneut aufnehmen</button><button class="btn ghost" id="addPageBtn" type="button">Seite hinzufügen</button><button class="btn scan-primary" id="useBtn" type="button">Bild verwenden &amp; erkennen</button></div>
+    </div>
+    <div id="batchPanel" class="batch-panel" hidden>
+      <div class="batch-heading"><div><span class="scan-step">MEHRSEITIGES DOKUMENT</span><h3>Deine Seiten</h3></div><span class="scan-indicator" id="batchCount">0 Seiten</span></div>
+      <p class="muted">Nur Seiten desselben Belegs sammeln. Die Seiten bleiben bis zum Abschließen vorübergehend auf diesem Gerät.</p>
+      <div id="batchList" class="batch-list"></div>
+      <p class="batch-note">Beim Schließen oder Neuladen der Seite gehen diese noch nicht gespeicherten Seiten verloren.</p>
+      <div class="batch-actions"><button class="btn ghost" id="batchCamera" type="button">Weitere Seite scannen</button><button class="btn ghost" id="batchFile" type="button">Bild hinzufügen</button><button class="btn scan-primary" id="batchFinish" type="button">Dokument fertigstellen &amp; erkennen</button></div>
+    </div>
+    <div id="resultPanel" class="scan-result" hidden><div class="result-mark">✓</div><h3>Beleg übernommen</h3><p class="muted">Ayra hat den Beleg verarbeitet und einsortiert. Bitte die erkannten Angaben prüfen.</p><dl id="resultFields"></dl><p id="resultWarning" class="scan-warning" hidden></p><div class="preview-actions"><button class="btn ghost" id="againBtn" type="button">Weiteren Beleg scannen</button><a class="btn scan-primary" id="viewDoc" href="/review">Beleg ansehen</a></div></div>
+    <p id="scannerStatus" class="scan-status" role="status" aria-live="polite"></p>
+    <input type="file" id="fileFallback" accept="image/*,.pdf,application/pdf" hidden>
+  </section>
+  <p class="scan-disclaimer">Die Verarbeitung läuft auf dem Ayra-Rechner. Für die Kamera braucht dein Handy eine sichere HTTPS-Verbindung. Ränder und Texterkennung können Fehler machen; kontrolliere vor allem Bildausschnitt, Datum, Betrag und Kategorie.</p>
 </div>
-
-<div class="panel">
-  <h2 style="margin-top:0">Wie es läuft</h2>
-  <ol class="muted">
-    <li><b>Kamera starten</b> – erlaube den Zugriff im Browser.</li>
-    <li><b>Aufnahme</b> – der Beleg wird sofort erkannt (OCR) und automatisch einsortiert.</li>
-    <li>Mehrere Belege nacheinander scannen – einfach immer wieder „Aufnahme".</li>
-    <li>Am Ende oben rechts <b>„Paket herunterladen"</b> drücken → fertiges Paket.</li>
-  </ol>
-</div>
+<link rel="stylesheet" href="/static/scanner.css">
 {% endblock %}
-
-{% block scripts %}
-<script>
-let stream=null, facing='environment', uploading=false;
-async function startCam(){
-  try{
-    if(stream) stream.getTracks().forEach(t=>t.stop());
-    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing},audio:false});
-    document.getElementById('video').srcObject=stream;
-    document.getElementById('shotBtn').disabled=false;
-    document.getElementById('switchBtn').disabled=false;
-    document.getElementById('status').textContent='Kamera läuft – Beleg framen und Aufnahme drücken.';
-  }catch(e){
-    document.getElementById('status').innerHTML=' Kamera nicht verfügbar ('+e.message+'). Bitte <a href="/">Datei hochladen</a>.';
-  }
-}
-function switchCam(){
-  facing = facing==='environment' ? 'user' : 'environment';
-  startCam();
-}
-async function capture(){
-  if(uploading) return;
-  const v=document.getElementById('video'), c=document.getElementById('canvas');
-  c.width=v.videoWidth; c.height=v.videoHeight;
-  c.getContext('2d').drawImage(v,0,0);
-  c.toBlob(async (blob)=>{
-    uploading=true;
-    document.getElementById('status').textContent='⏳ erkenne Beleg …';
-    const fd=new FormData(); fd.append('files', blob, 'scan_'+Date.now()+'.jpg');
-    try{
-      const r=await fetch('/upload',{method:'POST',body:fd}); const j=await r.json();
-      const x=(j.results&&j.results[0])||{};
-      if(x.status==='ok') document.getElementById('status').innerHTML=' Erkannt: <b>'+(x.name||'')+'</b> → '+x.cat+' · '+(x.amount?x.amount.toFixed(2)+' €':'');
-      else if(x.status==='dup') document.getElementById('status').textContent=' Duplikat – schon erfasst.';
-      else document.getElementById('status').textContent=' '+(x.msg||'Fehler');
-    }catch(e){ document.getElementById('status').textContent='Fehler: '+e; }
-    uploading=false;
-  },'image/jpeg',0.92);
-}
-// Fallback Datei
-document.getElementById('fileFallback').addEventListener('change', async function(){
-  const f=this.files[0]; if(!f) return;
-  const fd=new FormData(); fd.append('files',f);
-  document.getElementById('status').textContent='⏳ lade hoch …';
-  const r=await fetch('/upload',{method:'POST',body:fd}); const j=await r.json();
-  const x=(j.results&&j.results[0])||{};
-  document.getElementById('status').innerHTML = x.status==='ok' ? ' <b>'+(x.name||'')+'</b> → '+x.cat : 'Ergebnis: '+JSON.stringify(x);
-});
-</script>
-{% endblock %}
+{% block scripts %}<script src="/static/scanner-vision.js" defer></script><script src="/static/scanner.js" defer></script>{% endblock %}

@@ -29,6 +29,8 @@
             <span class="chip" onclick="answer('set_category', {{ it.id }}, '{{ c.key }}', 'qdoc{{ it.id }}')">{{ c.label }}</span>
           {% endfor %}
         </div>
+      {% elif it.type == 'missing' %}
+        <a class="btn ghost sm" href="/doc/{{ it.id }}">Beleg prüfen</a>
       {% elif it.type == 'tx' %}
         <div>
           <span class="chip" onclick="answer('ignore_tx', {{ it.id }}, '', 'qtx{{ it.id }}')"> Kein Beleg – ignorieren</span>

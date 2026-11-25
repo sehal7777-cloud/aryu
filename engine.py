@@ -4,7 +4,7 @@ OCR, Daten-Extraktion, Kategorisierung, Bank-Abgleich und Steuerberater-Export.
 
 Alle Pfade sind relativ zu BASE (= Ordner dieser App).
 """
-import os, re, sqlite3, shutil, hashlib, io, datetime, json
+import os, re, sqlite3, shutil, hashlib, io, datetime, json, subprocess
 from PIL import Image, ImageOps, ImageFilter
 import pytesseract
 from pdf2image import convert_from_path
@@ -50,6 +50,8 @@ CATEGORIES = [
     {"key": "auto", "label": "Auto & Fahrzeug",
      "kw": ["werkstatt", "reifen", "autohaus", "kfz", "tüv", "dekra", "adac", "ölwechsel",
             "verschleiß", "waschanlage", "atuprivate", "nordbayern", "tyre"]},
+    {"key": "bau_werkzeug", "label": "Baustelle & Werkzeug",
+     "kw": ["baustelle", "baustoff", "baumarkt", "werkzeug", "bohrmaschine", "hammer", "zement", "baustahl", "bohrer", "schrauben", "obi markt", "hornbach", "bauhaus"]},
     {"key": "buero_it", "label": "Büro, IT & Software",
      "kw": ["office", "tinte", "drucker", "papier", "toner", "software", "computer",
             "laptop", "amazon", "it-dienstleistung", "webhosting", "domain", "voip"]},
@@ -75,6 +77,7 @@ CAT_FOLDER = {
     "gastronomie": "Gastronomie_Lieferanten",
     "personal": "Personal_Mitarbeiter",
     "auto": "Auto_Reparatur_Fahrzeug",
+    "bau_werkzeug": "Baustelle_Werkzeug",
     "buero_it": "Buero_IT_Software",
     "werbung": "Werbung_Marketing",
     "miete_util": "Miete_Strom_Versicherung",
@@ -153,7 +156,7 @@ def init_db():
 # ---------------------------------------------------------------------------
 def preprocess(img):
     """Graustufen, Kontrast, leichtes Unscharf-Maskieren für besseres OCR."""
-    img = img.convert("L")
+    img = ImageOps.exif_transpose(img).convert("L")
     img = ImageOps.autocontrast(img, cutoff=1)
     img = img.filter(ImageFilter.SHARPEN)
     # Hochskalieren (OCR mag ~300 dpi)
@@ -165,30 +168,36 @@ def preprocess(img):
 
 def ocr_image(img):
     try:
-        return pytesseract.image_to_string(preprocess(img), lang=TESS_LANG)
-    except Exception as e:
-        return ""
+        return pytesseract.image_to_string(preprocess(img), lang=TESS_LANG, config="--psm 6")
+    except Exception as exc:
+        raise RuntimeError("Texterkennung fehlgeschlagen. Prüfe Tesseract und die deutschen Sprachdateien.") from exc
 
 def pdf_to_images(path, dpi=200):
     try:
         return convert_from_path(path, dpi=dpi)
-    except Exception as e:
-        return []
+    except Exception as exc:
+        raise RuntimeError("PDF konnte nicht gelesen werden. Prüfe die PDF-Datei und Poppler.") from exc
 
 def ocr_file(path):
-    """Liest Text aus Bild oder PDF (mehrseitig)."""
+    """Read embedded PDF text when available, otherwise OCR the image/pages."""
     ext = os.path.splitext(path)[1].lower()
-    text = ""
-    if ext in (".pdf",):
-        for img in pdf_to_images(path):
-            text += ocr_image(img) + "\n"
-    else:
-        try:
-            img = Image.open(path)
-            text = ocr_image(img)
-        except Exception:
-            text = ""
-    return text
+    if ext == ".pdf":
+        if shutil.which("pdftotext"):
+            try:
+                r = subprocess.run(["pdftotext", "-layout", path, "-"], capture_output=True, timeout=45, check=True)
+                text = r.stdout.decode("utf-8", errors="replace")
+                if len(re.sub(r"\s+", "", text)) >= 30:
+                    return text
+            except (OSError, subprocess.SubprocessError):
+                pass
+        return "\n".join(ocr_image(img) for img in pdf_to_images(path))
+    try:
+        with Image.open(path) as img:
+            return ocr_image(img)
+    except RuntimeError:
+        raise
+    except Exception as exc:
+        raise RuntimeError("Bilddatei konnte nicht geöffnet werden. Bitte JPG oder PNG verwenden.") from exc
 
 # ---------------------------------------------------------------------------
 # Felderkennung
@@ -230,41 +239,45 @@ def extract_amounts(text):
     return out
 
 def extract_date(text, filename=None):
-    """Erstes plausibles Datum (2020..2035) aus Text oder Dateiname."""
-    cands = []
-    # ISO
-    for m in re.finditer(r"(\d{4})-(\d{1,2})-(\d{1,2})", text):
-        cands.append((int(m.group(1)), int(m.group(2)), int(m.group(3))))
-    # DD.MM.YYYY / DD/MM/YYYY
-    for m in re.finditer(r"\b(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{2,4})\b", text):
-        d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
-        if y < 100:
-            y += 2000
-        cands.append((y, mo, d))
-    # deutscher Monatsname
-    for m in re.finditer(r"\b(\d{1,2})\.\s*([A-Za-zäöüÄÖÜ]+)\s*(\d{2,4})?", text):
-        mo = MONTHS.get(m.group(2).lower())
-        if mo:
-            y = int(m.group(3)) if m.group(3) else datetime.date.today().year
-            if y < 100:
-                y += 2000
-            cands.append((y, mo, int(m.group(1))))
-    # aus Dateiname
+    """Prefer labelled receipt/invoice dates; never invent a date when none is found."""
+    numeric = re.compile(r"(?<!\d)(?:(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})|(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{2,4}))(?!\d)")
+    named = re.compile(r"\b(\d{1,2})\.\s*([A-Za-zäöüÄÖÜ]+)\s*(\d{4})\b", re.I)
+    candidates=[]
+    for line_index,line in enumerate((text or "").splitlines()):
+        low=line.lower()
+        # A payment due date is not a receipt date.
+        if any(k in low for k in ("fällig", "faellig", "zahlbar bis", "zahlungsziel", "zahlungsfrist", "due date")):
+            continue
+        score=1
+        if any(k in low for k in ("rechnungsdatum", "belegdatum", "ausstellungsdatum", "kaufdatum", "invoice date")):score=5
+        elif "datum" in low or "date:" in low:score=4
+        if "leistungsdatum" in low or "lieferdatum" in low:score=2
+        found=[]
+        for m in numeric.finditer(line):
+            if m.group(1): year,month,day=int(m.group(1)),int(m.group(2)),int(m.group(3))
+            else:
+                day,month,year=int(m.group(4)),int(m.group(5)),int(m.group(6))
+                if year<100:year+=2000
+            found.append((year,month,day,m.start()))
+        for m in named.finditer(line):
+            month=MONTHS.get(m.group(2).lower())
+            if month:found.append((int(m.group(3)),month,int(m.group(1)),m.start()))
+        for year,month,day,position in found:
+            if not 2000<=year<=datetime.date.today().year+2:continue
+            try:dt=datetime.date(year,month,day)
+            except ValueError:continue
+            candidates.append((-score,line_index,position,dt.isoformat()))
+    if candidates:
+        candidates.sort();return candidates[0][3]
+    # A date in a filename is a fallback only when the text has no candidates.
     if filename:
-        for m in re.finditer(r"(\d{4})[-_]?(\d{2})[-_]?(\d{2})", filename):
-            cands.append((int(m.group(1)), int(m.group(2)), int(m.group(3))))
-    # plausibel filtern
-    good = []
-    for y, mo, d in cands:
-        if 2020 <= y <= 2035 and 1 <= mo <= 12 and 1 <= d <= 31:
+        m=re.search(r"(?<!\d)(20\d{2})[-_](\d{2})[-_](\d{2})(?!\d)",filename)
+        if m:
             try:
-                good.append(datetime.date(y, mo, d))
-            except ValueError:
-                pass
-    if not good:
-        return None
-    # das "früheste" plausible Datum bevorzugen (Belegdatum liegt meist oben/early)
-    return min(good).isoformat()
+                dt=datetime.date(*map(int,m.groups()))
+                if 2000<=dt.year<=datetime.date.today().year+2:return dt.isoformat()
+            except ValueError:pass
+    return None
 
 def extract_total(text):
     """Gesamtbetrag: bevorzugt Zeile mit GESAMT/SUMME/TOTAL/BETRAG/ZU ZAHLEN."""
@@ -355,7 +368,9 @@ def categorize(text, vendor, amount=None):
     for c in CATEGORIES:
         score = 0
         for kw in c["kw"]:
-            if kw in blob:
+            if kw == "gas":
+                if re.search(r"\bgas\b", blob): score += 1
+            elif kw in blob:
                 score += 1
         if score:
             scored.append((score, c["key"]))
@@ -1106,20 +1121,21 @@ def assistant_items():
         items.append({"type": "doc", "id": d["id"],
             "question": f"Wohin soll ich \u201e{d['vendor'] or 'Beleg #' + str(d['id'])}\u201c ({ (d['amount'] or 0):.2f} \u20ac) einsortieren?",
             "sub": (d["doc_date"] or ""), "vendor": d["vendor"]})
+    missing = c.execute("SELECT * FROM documents WHERE doc_date IS NULL OR doc_date='' OR amount IS NULL ORDER BY uploaded_at DESC").fetchall()
+    for d in missing:
+        d = dict(d)
+        fields = []
+        if not d["doc_date"]: fields.append("Datum")
+        if d["amount"] is None: fields.append("Betrag")
+        items.append({"type": "missing", "id": d["id"],
+            "question": "Bitte prüfe " + " und ".join(fields) + " für „" + (d["vendor"] or "Beleg #" + str(d["id"])) + "“.",
+            "sub": "Die Angabe konnte nicht sicher erkannt werden."})
     txs = c.execute("SELECT * FROM bank_tx WHERE matched_doc_id IS NULL AND amount<0 ORDER BY booking_date DESC").fetchall()
     for t in txs:
         t = dict(t)
         items.append({"type": "tx", "id": t["id"],
             "question": f"Diese Bank-Ausgabe hat keinen Beleg: {t['counterparty'] or '?'} \u2013 {(t['amount'] or 0):.2f} \u20ac ({t['booking_date'] or '?'})",
             "sub": (t.get("purpose") or "")[:60]})
-    cash = c.execute("SELECT * FROM documents WHERE payment_type='cash' ORDER BY uploaded_at DESC").fetchall()
-    for d in cash:
-        d = dict(d)
-        if "privat" in (d["note"] or "").lower():
-            continue
-        items.append({"type": "cash", "id": d["id"],
-            "question": f"Ist \u201e{d['vendor'] or 'Beleg #' + str(d['id'])}\u201c ({ (d['amount'] or 0):.2f} \u20ac) gesch\u00e4ftlich oder privat?",
-            "sub": (d["doc_date"] or ""), "vendor": d["vendor"]})
     c.close()
     return items
 

@@ -251,11 +251,13 @@ h1{border-color:#f0e4d8}h2{background:#fff8f1;border-color:#f1e5d9;border-left-c
 .nav-package{margin:5px 0 10px}.nav-package button{width:100%;text-align:left;border:1px solid #f2d6be;background:#fff5ea;color:#a64f12;padding:11px 13px;border-radius:9px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}.nav-package button:hover{background:#ffe9d3}.nav-package button:focus-visible{outline:3px solid #b45a31;outline-offset:3px}
 @media(max-width:760px){.nav-package{flex:none;margin:0}.nav-package button{white-space:nowrap;padding:9px 12px}}
 </style>
+<link rel="stylesheet" href="/static/stable.css">
 </head>
 <body>
 <aside class="sidebar">
   <a class="brand" href="/" aria-label="Ayra Dashboard"><span class="brand-name">AYRA<span>.</span></span><span class="brand-caption">DEIN BUCHHALTER</span></a>
-  <nav class="nav">
+  <button type="button" class="menu-toggle" id="menuToggle" aria-controls="mainNav" aria-expanded="false"><span aria-hidden="true">☰</span> Menü</button>
+  <nav class="nav" id="mainNav" aria-label="Hauptnavigation">
     <a href="/" class="{% if active=='home' %}active{% endif %}"><span>Dashboard</span></a>
     <form class="nav-package" method="POST" action="/send" onsubmit="return confirm('Bankabgleich starten und Steuerberater-Paket herunterladen?')"><button type="submit">Paket herunterladen</button></form>
     <a href="/scan" class="{% if active=='scan' %}active{% endif %}"><span>Scannen</span></a>
@@ -284,12 +286,14 @@ h1{border-color:#f0e4d8}h2{background:#fff8f1;border-color:#f1e5d9;border-left-c
     {% block content %}{% endblock %}
   </div>
 </div>
+<link rel="stylesheet" href="/static/premium-glass.css">
 <div class="toast" id="toast"></div>
 <script>
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/service-worker.js').catch(console.error);
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.style.display='block';
   setTimeout(()=>t.style.display='none',3200);}
 </script>
+<script src="/static/ui.js" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

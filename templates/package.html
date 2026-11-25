@@ -18,7 +18,7 @@
             <option value="{{ p }}">{% if p=='all' %}Alle Belege (gesamt){% else %}{{ p }}{% endif %}</option>
           {% endfor %}
         </select>
-        <div class="row" style="align-items:center;margin-bottom:12px">
+        <div class="package-checks" style="margin-bottom:12px">
           <label style="flex:1;display:flex;gap:8px;align-items:center;font-size:13.5px;color:var(--mut)">
             <input type="checkbox" name="anonymize" style="width:auto"> Notizen/OCR anonymisieren (nur Händler+Betrag)
           </label>
@@ -44,27 +44,27 @@
         </label>
         <button class="btn blue" type="submit"> DATEV-Export herunterladen</button>
       </form>
-      <p class="muted" style="font-size:12.5px;margin-top:10px">Erzeugt eine DATEV-EXTF-CSV (SKR03-Konten) + Belege. Kontonummern sind in <code>engine.py</code> anpassbar.</p>
+      <p class="muted" style="font-size:12.5px;margin-top:10px">Erzeugt eine DATEV-EXTF-CSV (SKR03-Konten) + Belege. Die vorgeschlagenen Konten, insbesondere Baustelle &amp; Werkzeug, müssen vor dem Import von deiner Steuerberatung geprüft werden.</p>
     </div>
   </div>
 
   <div>
     <div class="panel">
       <h2 style="margin-top:0">3 · Bisher erstellte Pakete</h2>
-      <table>
+      <div class="table-wrap"><table class="responsive-table">
         <tr><th>Zeitraum</th><th>Erstellt</th><th>Belege</th><th>Betrag</th><th></th></tr>
         {% for p in pkgs %}
         <tr>
-          <td>{{ p.period_label }}</td>
-          <td class="muted">{{ p.created_at[:16] }}</td>
-          <td>{{ p.doc_count }}</td>
-          <td>{{ "%.2f"|format(p.total) }} €</td>
+          <td data-label="Zeitraum"><span class="cell-value">{{ p.period_label }}</span></td>
+          <td class="muted" data-label="Erstellt"><span class="cell-value">{{ p.created_at[:16] }}</span></td>
+          <td data-label="Belege"><span class="cell-value">{{ p.doc_count }}</span></td>
+          <td data-label="Betrag"><span class="cell-value">{{ "%.2f"|format(p.total) }} €</span></td>
           <td><a class="btn sm blue" href="/packages/{{ p.id }}/download" aria-label="Paket herunterladen">Herunterladen</a></td>
         </tr>
         {% else %}
         <tr><td colspan="5" class="muted">Noch keine Pakete erstellt.</td></tr>
         {% endfor %}
-      </table>
+      </table></div>
     </div>
 
     <div class="panel">

@@ -11,7 +11,7 @@
   <div class="stat"><div class="n">{{ inflow|length }}</div><div class="l">Eingänge</div></div>
 </div>
 
-<div class="row" style="align-items:center;margin-bottom:6px">
+<div class="bank-actions">
   <a class="btn blue" href="#" onclick="runMatch();return false;"> Abgleich jetzt starten</a>
   <a class="btn ghost" href="/">Bankdatei hochladen</a>
   <span class="muted" style="flex:1">Beleg wird automatisch dem Umsatz zugeordnet (Betrag + Datum + Händler). Barzettel bleiben Bar.</span>
@@ -45,18 +45,18 @@
 <div class="panel">
   <h2> Offene Umsätze (kein passender Beleg)</h2>
   {% if open_tx %}
-    <table>
+    <div class="table-wrap"><table class="responsive-table">
       <tr><th>Datum</th><th>Gegenkonto / Empfänger</th><th>Verwendungszweck</th><th style="text-align:right">Betrag</th><th></th></tr>
       {% for t in open_tx %}
       <tr>
-        <td>{{ t.booking_date or '–' }}</td>
-        <td style="font-weight:600">{{ t.counterparty or '–' }}</td>
-        <td class="muted" style="font-size:13px">{{ (t.purpose or '')[:70] }}</td>
-        <td style="text-align:right;color:var(--amber);font-weight:700">{{ "%.2f"|format(t.amount) }} €</td>
-        <td><span class="tag warn">offen</span></td>
+        <td data-label="Datum"><span class="cell-value">{{ t.booking_date or '–' }}</span></td>
+        <td style="font-weight:600" data-label="Empfänger"><span class="cell-value">{{ t.counterparty or '–' }}</span></td>
+        <td class="muted" style="font-size:13px" data-label="Verwendungszweck"><span class="cell-value">{{ (t.purpose or '')[:70] }}</span></td>
+        <td style="text-align:right;color:var(--amber);font-weight:700" data-label="Betrag"><span class="cell-value">{{ "%.2f"|format(t.amount) }} €</span></td>
+        <td data-label="Status"><span class="cell-value"><span class="tag warn">offen</span></span></td>
       </tr>
       {% endfor %}
-    </table>
+    </table></div>
   {% else %}
     <p class="muted"> Keine offenen Posten – alles abgeglichen.</p>
   {% endif %}
@@ -67,7 +67,7 @@
 <script>
 async function runMatch(){
   const b=document.querySelector('a.btn.blue'); if(b){b.style.opacity=.6;}
-  try{ await fetch('/match',{method:'POST'}); toast('Abgleich fertig!'); setTimeout(()=>location.reload(),900); }
+  try{ await fetch('/match',{method:'POST'}); toast('Abgleich fertig. Bitte aktualisiere die Seite.'); }
   catch(e){ toast('Fehler: '+e); }
 }
 </script>
