@@ -1,2 +1,0 @@
-'use strict';
-(()=>{const side=document.querySelector('.sidebar'),button=document.getElementById('menuToggle');if(!side||!button)return;function open(value){side.classList.toggle('menu-open',value);button.setAttribute('aria-expanded',String(value));}button.addEventListener('click',()=>open(!side.classList.contains('menu-open')));document.addEventListener('click',e=>{if(!side.contains(e.target))open(false)});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&side.classList.contains('menu-open')){open(false);button.focus()}});})();
