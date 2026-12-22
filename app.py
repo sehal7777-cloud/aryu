@@ -46,7 +46,12 @@ def require_login():
 @app.after_request
 def security_headers(resp):
     resp.headers.update({"X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY",
-      "Referrer-Policy":"same-origin","Cache-Control":"no-store" if session.get("user_id") else resp.headers.get("Cache-Control","no-cache")})
+      "Referrer-Policy":"same-origin","X-Ayra-Build":os.environ.get("RAILWAY_GIT_COMMIT_SHA","local")[:12]})
+    if resp.mimetype=="text/html" or request.path=="/service-worker.js":
+        resp.headers["Cache-Control"]="no-store, no-cache, must-revalidate, max-age=0"
+        resp.headers["Pragma"]="no-cache"; resp.headers["Expires"]="0"
+    elif request.path.startswith("/static/ayra-"):
+        resp.headers["Cache-Control"]="public, max-age=31536000, immutable"
     return resp
 def rate_limited(key):
     now=time.time(); hits=[t for t in _attempts.get(key,[]) if now-t<900]; _attempts[key]=hits
@@ -265,10 +270,6 @@ def bank():
     return render_template("bank.html", pairs=pairs, open_tx=open_tx, inflow=inflow,
                            matched_sum=matched_sum, docs=docs, cat_labels=E.CAT_LABEL)
 
-@app.route("/ordner")
-def ordner():
-    return redirect(url_for("review"),code=302)
-
 @app.route("/vendor_rules")
 def vendor_rules():
     rules = E.list_vendor_rules()
@@ -401,18 +402,9 @@ def email_clear():
     verify_email_post();mail.clear_items(email_owner());flash('Suchergebnisse verworfen.', 'ok');return redirect(url_for('email_page'))
 
 
-@app.route("/dashboard")
-@app.route("/home")
-@app.route("/belege")
-def old_alias():
-    return redirect(url_for("index" if request.path in ("/dashboard","/home") else "review"),code=302)
-@app.route("/paket")
-@app.route("/steuerberater")
-def old_package_alias():
-    return redirect(url_for("package"),code=302)
 @app.route("/health")
 def health():
-    return "ok"
+    return jsonify({"ok":True,"app":"Ayra – Beleg-Scan Ultra Premium","build":os.environ.get("RAILWAY_GIT_COMMIT_SHA","local")})
 
 # ---------------------------------------------------------------------------
 # Scan (Kamera erfassen) – nur im Browser, nichts verlässt das Gerät
@@ -426,9 +418,18 @@ def scan():
 # ---------------------------------------------------------------------------
 @app.route("/assistent")
 def assistent():
-    items = E.assistant_items()
+    items = E.assistant_items(); q=request.args.get("q","").strip(); ql=q.lower()
+    docs=E.all_docs(); total=sum(float(d.get("amount") or 0) for d in docs)
+    if not q: answer="Frag mich zum Beispiel: Was fehlt noch?"
+    elif "fehlt" in ql: answer=(f"Es gibt {len(items)} offene Punkte. Arbeite sie unten Schritt für Schritt ab." if items else "Nichts fehlt. Alle offenen Punkte sind erledigt.")
+    elif "beleg" in ql and ("viele" in ql or "anzahl" in ql): answer=f"Du hast {len(docs)} Belege mit zusammen {eur(total)}."
+    elif "scan" in ql or "fotograf" in ql: answer="1. Kamera unten tippen. 2. Bon in den Rahmen legen. 3. Ruhig halten. 4. Nochmal scannen oder Beleg lesen tippen."
+    elif "steuer" in ql or "elster" in ql: answer="1. Monat & Steuer öffnen. 2. Umsätze eintragen. 3. Elster öffnen. 4. XML herunterladen und in Mein ELSTER prüfen."
+    elif "bank" in ql: answer="Bank öffnen, Kontoauszug hochladen, dann Abgleich starten. Offene Zahlungen siehst du darunter."
+    elif "winorder" in ql: answer="WinOrder öffnen und Datei hochladen. CSV-Umsätze liest Ayra. Eine .wob-Datei wird sicher abgelegt."
+    else: answer="Dazu habe ich keine gespeicherte Antwort. Frag mich: Was fehlt noch? Wie viele Belege habe ich? Wie scanne ich einen Beleg?"
     return render_template("assistent.html", items=items, cats=E.CATEGORIES,
-                           cat_labels=E.CAT_LABEL)
+                           cat_labels=E.CAT_LABEL, q=q, answer=answer)
 
 @app.route("/assistent/answer", methods=["POST"])
 def assistent_answer():

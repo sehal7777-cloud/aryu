@@ -1,13 +1,16 @@
-{% extends "base.html" %}{% block title %}Assistant – Ayra{% endblock %}{% block content %}
-<section class="page-hero compact"><p class="eyebrow">AYRA</p><h1>Assistant</h1></section><p class="muted">Ich zeige dir Schritt für Schritt, was noch fehlt.</p>
-{% if not items %}<div class="panel"><h2>Alles erledigt</h2><p class="muted">Keine offenen Punkte.</p><a class="btn" href="/scan">Beleg scannen</a></div>
-{% else %}{% for it in items %}<div class="q" id="q{{ it.type }}{{ it.id }}"><div class="ask">{{ it.question }}</div>{% if it.sub %}<div class="sub">{{ it.sub }}</div>{% endif %}
-{% if it.type=='doc' %}{% for c in cats %}<button class="chip" type="button" onclick="answer('set_category',{{ it.id }},'{{ c.key }}','qdoc{{ it.id }}')">{{ c.label }}</button>{% endfor %}
+{% extends "base.html" %}{% block title %}Ayra Assistant{% endblock %}{% block content %}
+<div class="page-head"><h1>Ayra Assistant</h1><p class="muted">Antworten aus deinen Ayra-Daten. Schritt für Schritt.</p></div>
+<section class="panel assistant-panel">
+<div class="assistant-answer"><strong>Ayra</strong><p>{{ answer }}</p></div>
+<form method="get" class="assistant-form"><label>Deine Frage<input name="q" value="{{ q }}" placeholder="Was fehlt noch?"></label><button class="btn big" type="submit">Fragen</button></form>
+<div class="assistant-links"><a href="/assistent?q=Was+fehlt+noch%3F">Was fehlt noch?</a><a href="/assistent?q=Wie+viele+Belege+habe+ich%3F">Wie viele Belege habe ich?</a><a href="/assistent?q=Wie+scanne+ich+einen+Beleg%3F">Wie scanne ich einen Beleg?</a></div>
+<p class="muted">Keine externe KI verbunden. Ayra nutzt nur deine gespeicherten Daten und feste Anleitungen.</p></section>
+{% if items %}<section class="panel"><h2>Offene Punkte</h2>{% for it in items %}<div class="q" id="q{{ it.type }}{{ it.id }}"><div class="ask">{{ it.question }}</div>{% if it.sub %}<div class="sub">{{ it.sub }}</div>{% endif %}
+{% if it.type=='doc' %}<div class="assistant-actions">{% for c in cats %}<button class="btn ghost sm" type="button" onclick="answer('set_category',{{ it.id }},'{{ c.key }}','qdoc{{ it.id }}')">{{ c.label }}</button>{% endfor %}</div>
 {% elif it.type=='missing' %}<a class="btn ghost" href="/doc/{{ it.id }}">Beleg prüfen</a>
-{% elif it.type=='tx' %}<button class="chip" type="button" onclick="answer('ignore_tx',{{ it.id }},'','qtx{{ it.id }}')">Kein Beleg</button>
-{% elif it.type=='cash' %}<button class="chip" type="button" onclick="dismiss('qcash{{ it.id }}')">Geschäftlich</button><button class="chip" type="button" onclick="answer('mark_private',{{ it.id }},'','qcash{{ it.id }}')">Privat</button>{% endif %}
-</div>{% endfor %}{% endif %}{% endblock %}
-{% block scripts %}<script>
-async function answer(kind,id,category,elId){const fd=new FormData();fd.append('kind',kind);fd.append('id',id);if(category)fd.append('category',category);await fetch('/assistent/answer',{method:'POST',body:fd});document.getElementById(elId)?.remove();toast('Übernommen');if(!document.querySelector('.q'))location.reload()}
-function dismiss(id){document.getElementById(id)?.remove();if(!document.querySelector('.q'))location.reload()}
+{% elif it.type=='tx' %}<button class="btn ghost sm" type="button" onclick="answer('ignore_tx',{{ it.id }},'','qtx{{ it.id }}')">Kein Beleg</button>
+{% elif it.type=='cash' %}<button class="btn ghost sm" type="button" onclick="dismiss('qcash{{ it.id }}')">Geschäftlich</button><button class="btn ghost sm" type="button" onclick="answer('mark_private',{{ it.id }},'','qcash{{ it.id }}')">Privat</button>{% endif %}</div>{% endfor %}</section>{% endif %}
+{% endblock %}{% block scripts %}<script>
+async function answer(kind,id,category,elId){const fd=new FormData();fd.append('kind',kind);fd.append('id',id);if(category)fd.append('category',category);await fetch('/assistent/answer',{method:'POST',body:fd});document.getElementById(elId)?.remove();toast('Übernommen')}
+function dismiss(id){document.getElementById(id)?.remove()}
 </script>{% endblock %}

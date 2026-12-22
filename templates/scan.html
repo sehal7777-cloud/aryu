@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block title %}Beleg scannen – Ayra{% endblock %}{% block content %}
-<div class="scan-page"><section class="page-hero compact"><p class="eyebrow">AYRA</p><h1>Beleg scannen</h1></section><p class="muted">Bon in den Rahmen legen. Danach Beleg lesen.</p>
+<div class="scan-page"><div class="page-head"><h1>Beleg scannen</h1></div><p class="muted">Bon in den Rahmen legen. Danach Beleg lesen.</p>
 <section class="panel"><p class="muted" id="phaseLabel">Bereit</p><div id="startPanel" class="scanner-start">
       <div class="scanner-symbol" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M8 17v-5a4 4 0 0 1 4-4h5M31 8h5a4 4 0 0 1 4 4v5M40 31v5a4 4 0 0 1-4 4h-5M17 40h-5a4 4 0 0 1-4-4v-5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><path d="M16 18h16M16 24h16M16 30h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
       <h3>Bon in den Rahmen legen</h3><p>Etwa 20 cm Abstand reicht. Ayra fotografiert nach kurzem Stillhalten selbst.</p>
@@ -29,4 +29,4 @@
     <p id="scannerStatus" class="scan-status" role="status" aria-live="polite"></p>
     <input type="file" id="fileFallback" accept="image/*,.pdf,application/pdf" hidden>
   </section></div>
-{% endblock %}{% block scripts %}<script src="/static/scanner-vision.js?v=3" defer></script><script src="/static/scanner.js?v=3" defer></script>{% endblock %}
+{% endblock %}{% block scripts %}<script src="/static/ayra-scanner-vision.js" defer></script><script src="/static/ayra-scanner.js" defer></script>{% endblock %}
