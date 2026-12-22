@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block content %}<section class="page-hero compact"><p class="eyebrow">AYRA</p><h1>Suche</h1></section><form><input name="q" value="{{ q }}" placeholder="Händler, Monat, Ordner …"><button class="btn">Suchen</button></form>
+{% extends "base.html" %}{% block content %}<div class="page-head"><h1>Suche</h1></div><form><input name="q" value="{{ q }}" placeholder="Händler, Monat, Ordner …"><button class="btn">Suchen</button></form>
 {% for d in docs %}<div class="panel"><a href="/doc/{{ d.id }}"><b>{{ d.vendor or 'Beleg' }}</b></a><div class="muted">{{ d.doc_date or '' }} · {{ d.amount or '' }} €</div></div>{% endfor %}
 {% for r in records %}<div class="panel"><a href="/bereich/{{ r.kind }}"><b>{{ r.title or r.kind }}</b></a><div class="muted">{{ r.kind }} · {{ r.record_date or '' }}</div></div>{% endfor %}
 {% if q and not docs and not records %}<p class="muted">Nichts gefunden.</p>{% endif %}{% endblock %}

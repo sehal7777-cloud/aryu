@@ -14,7 +14,7 @@
     <p class="period-help" id="{{ prefix }}-help">Beide Tage zählen mit. Belege ohne Belegdatum sind im gewählten Zeitraum nicht enthalten.</p>
   </div>
 {% endmacro %}
-{% block content %}<section class="page-hero compact"><p class="eyebrow">AYRA</p><h1>Steuerberater</h1></section><p class="muted">Paket herunterladen und selbst weitergeben. Ayra sendet nichts ohne dein Ja.</p>
+{% block content %}<div class="page-head"><h1>Steuerberater</h1></div><p class="muted">Paket herunterladen und selbst weitergeben. Ayra sendet nichts ohne dein Ja.</p>
 {% if error %}<div class="panel notice">{{ error }}</div>{% endif %}
 <section class="panel"><h2>Steuerberater-Paket</h2><p class="muted">Belege, Auswertung und PDF in einer ZIP-Datei.</p>
 <form method="post" action="/package">{{ zeitraum('package') }}
@@ -26,4 +26,4 @@
 <div class="package-options"><label><input type="checkbox" name="exclude_private"><span><b>Private Belege ausschließen</b></span></label></div>
 <button class="btn ghost big" type="submit">DATEV herunterladen</button></form></section>
 <section class="panel"><h2>Bisher erstellt</h2>{% if pkgs %}<div class="list">{% for p in pkgs %}<div class="list-row"><span><b>{{ p.period_label }}</b><br><span class="muted">{{ p.created_at[:16] }} · {{ p.doc_count }} Belege</span></span><a class="btn ghost sm" href="/packages/{{ p.id }}/download">Herunterladen</a></div>{% endfor %}</div>{% else %}<p class="muted">Noch keine Pakete.</p>{% endif %}</section>
-{% endblock %}{% block scripts %}<script src="/static/package-period.js?v=3" defer></script>{% endblock %}
+{% endblock %}{% block scripts %}<script src="/static/ayra-package.js" defer></script>{% endblock %}

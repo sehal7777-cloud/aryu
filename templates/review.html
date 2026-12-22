@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block title %}Belege & Ordner – Ayra{% endblock %}{% block content %}
-<section class="page-hero compact"><p class="eyebrow">AYRA</p><h1>Belege &amp; Ordner</h1></section><p class="muted">Alle Belege an einem Platz. Tippe auf einen Beleg und prüfe Händler, Datum, Betrag und Ordner.</p>
+<div class="page-head"><h1>Belege &amp; Ordner</h1></div><p class="muted">Alle Belege an einem Platz. Tippe auf einen Beleg und prüfe Händler, Datum, Betrag und Ordner.</p>
 <div class="panel"><input id="search" placeholder="Händler, Datum, Betrag oder Ordner suchen" oninput="filterRows()">
 {% if docs %}<div class="list" id="docList">{% for d in docs %}
 <a class="list-row" href="/doc/{{ d.id }}"><span><b>{{ d.vendor or 'Beleg' }}</b><br><span class="muted">{{ d.doc_date or 'Ohne Datum' }} · {{ cat_labels.get(d.category,d.category) }} · {% if d.payment_type=='bank' %}Bank{% elif d.payment_type=='cash' %}Bar{% else %}Zahlart offen{% endif %}</span></span><b>{{ "%.2f"|format(d.amount or 0) }} €</b></a>

@@ -1,21 +1,17 @@
 {% extends "base.html" %}{% block title %}{{ title }} – Ayra{% endblock %}{% block content %}
-<section class="page-hero">
-  <div class="hero-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M10 38V20L24 9l14 11v18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 38V27h12v11" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-  <p class="eyebrow">AYRA</p><h1>{{ meta[0] }}</h1><p class="hero-sub">{{ meta[1] }}</p>
-  <div class="steps">{% for step in meta[2] %}<div><span>{{ loop.index }}</span>{{ step }}</div>{% endfor %}</div>
-</section>
+<div class="page-head"><h1>{{ meta[0] }}</h1><p class="muted">{{ meta[1] }}</p></div>
 
 <section class="stats-grid" aria-label="Übersicht">
   {% for label,value in stats %}<article class="stat-card"><span>{{ label }}</span><strong>{{ value }}</strong></article>{% endfor %}
 </section>
 
 {% if chart and chart|selectattr('value')|list %}
-<section class="panel premium-panel"><div class="panel-head"><div><p class="eyebrow">GRAFIK</p><h2>Umsätze</h2></div></div>
+<section class="panel premium-panel"><div class="panel-head"><div><h2>Umsätze</h2></div></div>
 <div class="premium-chart">{% for c in chart %}<div class="pbar-wrap"><div class="pbar" style="height:{{ [c.pct,4]|max }}%"></div><span>{{ c.label }}</span><small>{{ c.value|eur }}</small></div>{% endfor %}</div></section>
 {% endif %}
 
 <section class="panel premium-panel" id="neu">
-  <div class="panel-head"><div><p class="eyebrow">{% if kind=='winorder' %}DATEI{% else %}NEU{% endif %}</p>
+  <div class="panel-head"><div>
   <h2>{% if kind=='winorder' %}WinOrder-Datei hochladen{% elif kind=='dokumente' %}Dokument ablegen{% else %}Neu eintragen{% endif %}</h2></div></div>
   {% if kind=='winorder' %}<p class="muted">.wob, CSV oder PDF vom Handy wählen. CSV-Umsätze liest Ayra. Eine .wob-Datei wird sicher abgelegt.</p>{% endif %}
   <form method="post" enctype="multipart/form-data" class="premium-form">
@@ -37,7 +33,7 @@
 </section>
 
 <section class="panel premium-panel">
-  <div class="panel-head"><div><p class="eyebrow">GESPEICHERT</p><h2>Deine Einträge</h2></div><span class="count">{{ records|length }}</span></div>
+  <div class="panel-head"><div><h2>Deine Einträge</h2></div><span class="count">{{ records|length }}</span></div>
   {% if records %}<div class="record-list">
   {% for r in records %}<article class="record">
     <div class="record-top"><div><strong>{{ r.title or title }}</strong><span>{{ r.record_date or '' }}</span></div>

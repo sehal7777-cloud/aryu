@@ -1,5 +1,0 @@
-{% extends "base.html" %}{% block title %}Belege & Ordner – Ayra{% endblock %}{% block content %}
-<section class="page-hero compact"><p class="eyebrow">AYRA</p><h1>Belege &amp; Ordner</h1></section>{% if not tree %}<div class="panel"><p class="muted">Noch keine Belege.</p><a class="btn" href="/scan">Beleg scannen</a></div>{% endif %}
-{% for f in tree %}<section class="panel"><h2>{{ f.label }}</h2><p class="muted">{{ f.count }} Belege · {{ "%.2f"|format(f.total) }} €</p>
-{% for m in f.months %}<h3>{{ m.label }}</h3><div class="folder-grid">{% for d in m.docs %}<a class="folder" href="/doc/{{ d.id }}">{% if d.ext!='.pdf' %}<img src="/file/{{ d.id }}" alt="">{% endif %}<div class="meta"><div class="t">{{ d.vendor or 'Beleg' }}</div><div class="s">{{ d.doc_date or '' }} · {{ "%.2f"|format(d.amount or 0) }} €</div></div></a>{% endfor %}</div>{% endfor %}</section>{% endfor %}
-{% endblock %}

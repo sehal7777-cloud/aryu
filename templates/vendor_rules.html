@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block title %}Belege & Ordner – Ayra{% endblock %}{% block content %}
-<section class="page-hero compact"><p class="eyebrow">AYRA</p><h1>Gelernte Händler</h1></section><p class="muted">Ayra merkt sich, in welchen Ordner ein Händler gehört.</p><div class="panel">
+<div class="page-head"><h1>Gelernte Händler</h1></div><p class="muted">Ayra merkt sich, in welchen Ordner ein Händler gehört.</p><div class="panel">
 {% if rules %}<div class="list">{% for r in rules %}<div class="list-row"><span><b>{{ r.vendor_key }}</b><br><span class="muted">{{ cat_labels.get(r.category,r.category) }} · {{ r.count }}× gelernt</span></span>
 <form method="post" action="/vendor_rules/{{ r.vendor_key }}/delete" onsubmit="return confirm('Regel löschen?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost sm">Löschen</button></form></div>{% endfor %}</div>
 {% else %}<p class="muted">Noch keine gelernten Händler.</p>{% endif %}</div><p><a class="btn ghost" href="/review">Zurück zu Belege &amp; Ordner</a></p>{% endblock %}

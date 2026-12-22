@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block title %}Bank – Ayra{% endblock %}{% block content %}
-<section class="page-hero compact"><p class="eyebrow">AYRA</p><h1>Bank</h1></section><p class="muted">Kontoauszug hochladen. Ayra ordnet Zahlungen den Belegen zu.</p>
+<div class="page-head"><h1>Bank</h1></div><p class="muted">Kontoauszug hochladen. Ayra ordnet Zahlungen den Belegen zu.</p>
 <div class="panel"><h2>Kontoauszug hochladen</h2><label class="upload-card">Datei auswählen<input id="bankFile" type="file" multiple accept=".csv,.txt,.xls,.xlsx,.pdf" hidden></label><div id="bankResult" class="muted" role="status"></div>
 <p><button class="btn ghost" type="button" onclick="runMatch()">Abgleich starten</button></p></div>
 <div class="cards"><div class="stat"><div class="n">{{ pairs|length }}</div><div class="l">Zugeordnet</div></div><div class="stat"><div class="n">{{ open_tx|length }}</div><div class="l">Offen</div></div><div class="stat"><div class="n">{{ "%.0f"|format(matched_sum) }} €</div><div class="l">Abgeglichen</div></div></div>
