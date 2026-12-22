@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block title %}Assistant – Ayra{% endblock %}{% block content %}
-<h1>Assistant</h1><p class="muted">Ich zeige dir Schritt für Schritt, was noch fehlt.</p>
+<section class="page-hero compact"><p class="eyebrow">AYRA</p><h1>Assistant</h1></section><p class="muted">Ich zeige dir Schritt für Schritt, was noch fehlt.</p>
 {% if not items %}<div class="panel"><h2>Alles erledigt</h2><p class="muted">Keine offenen Punkte.</p><a class="btn" href="/scan">Beleg scannen</a></div>
 {% else %}{% for it in items %}<div class="q" id="q{{ it.type }}{{ it.id }}"><div class="ask">{{ it.question }}</div>{% if it.sub %}<div class="sub">{{ it.sub }}</div>{% endif %}
 {% if it.type=='doc' %}{% for c in cats %}<button class="chip" type="button" onclick="answer('set_category',{{ it.id }},'{{ c.key }}','qdoc{{ it.id }}')">{{ c.label }}</button>{% endfor %}

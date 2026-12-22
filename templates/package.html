@@ -14,7 +14,7 @@
     <p class="period-help" id="{{ prefix }}-help">Beide Tage zählen mit. Belege ohne Belegdatum sind im gewählten Zeitraum nicht enthalten.</p>
   </div>
 {% endmacro %}
-{% block content %}<h1>Steuerberater</h1><p class="muted">Paket herunterladen und selbst weitergeben. Ayra sendet nichts ohne dein Ja.</p>
+{% block content %}<section class="page-hero compact"><p class="eyebrow">AYRA</p><h1>Steuerberater</h1></section><p class="muted">Paket herunterladen und selbst weitergeben. Ayra sendet nichts ohne dein Ja.</p>
 {% if error %}<div class="panel notice">{{ error }}</div>{% endif %}
 <section class="panel"><h2>Steuerberater-Paket</h2><p class="muted">Belege, Auswertung und PDF in einer ZIP-Datei.</p>
 <form method="post" action="/package">{{ zeitraum('package') }}

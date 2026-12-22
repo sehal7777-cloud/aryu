@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% block title %}Beleg – Ayra{% endblock %}{% block content %}
-<h1>Beleg prüfen</h1><p class="muted">Stimmen Händler, Datum, Betrag und Ordner?</p>
+<section class="page-hero compact"><p class="eyebrow">AYRA</p><h1>Beleg prüfen</h1></section><p class="muted">Stimmen Händler, Datum, Betrag und Ordner?</p>
 <div class="split"><div class="panel">{% if d.ext=='.pdf' %}<iframe class="imgprev" src="/file/{{ d.id }}" style="width:100%;height:520px;border:0"></iframe>{% else %}<img class="imgprev" src="/file/{{ d.id }}" alt="Beleg">{% endif %}
 <h2>Gelesener Text</h2><div class="ocr">{{ d.ocr_text or 'Kein Text gelesen.' }}</div></div>
 <div class="panel"><form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
