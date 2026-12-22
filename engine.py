@@ -449,7 +449,7 @@ def lookup_vendor_rule(vendor):
     if not key:
         return None
     c = db()
-    r = c.execute("SELECT category FROM vendor_rules WHERE vendor_key=? AND user_id=?", (f"{uid()}:{key}",uid())).fetchone()
+    r = c.execute("SELECT category FROM vendor_rules WHERE vendor_key IN (?,?) AND user_id=?", (f"{uid()}:{key}",key,uid())).fetchone()
     c.close()
     return r["category"] if r else None
 
