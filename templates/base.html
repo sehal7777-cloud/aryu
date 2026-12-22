@@ -3,27 +3,31 @@
 <meta name="color-scheme" content="only light"><meta name="theme-color" content="#ffffff">
 <title>{% block title %}Ayra – Beleg-Scan Ultra Premium{% endblock %}</title>
 <link rel="manifest" href="/static/manifest.json"><link rel="icon" href="/static/mark-192.png"><link rel="apple-touch-icon" href="/static/mark-192.png">
-<link rel="stylesheet" href="/static/ayra-premium.css">{% block head %}{% endblock %}</head>
-<body><header class="top"><button class="icon" id="menuBtn" aria-label="Menü">☰</button><a class="brand" href="/">AYRA</a>
+<link rel="stylesheet" href="/static/ayra-premium.css?v=3">{% block head %}{% endblock %}</head>
+<body class="{% if current_user %}app{% else %}auth-only{% endif %}">
+{% if current_user %}
+<header class="top"><button class="icon" id="menuBtn" aria-label="Menü">☰</button><a class="brand" href="/">AYRA</a>
 <form class="search" action="/suche"><input name="q" placeholder="Suche" aria-label="Suche"></form>
 <a class="assistant" href="/assistent">Assistant</a></header>
 <nav class="drawer" id="drawer" aria-label="Menü">
-<a href="/">Übersicht</a><a href="/scan">Beleg scannen</a><a href="/review">Belege &amp; Ordner</a><a href="/bereich/ordner-neu">Eigene Ordner</a>
+<a href="/">Übersicht</a><a href="/scan">Beleg scannen</a><a href="/review">Belege &amp; Ordner</a>
 <a href="/bereich/winorder">WinOrder</a><a href="/bereich/tagesabschluss">Tagesabschluss / Kasse</a><a href="/bank">Bank</a>
 <a href="/email">E-Mail verknüpfen</a><a href="/bereich/lieferplattformen">Lieferplattformen</a><a href="/bereich/warenkosten">Warenkosten / Gewinn</a>
 <a href="/bereich/mitarbeiter">Mitarbeiter / Fahrer</a><a href="/bereich/monat-steuer">Monat &amp; Steuer</a><a href="/elster">Elster</a>
 <a href="/bereich/steuer-topf">Steuer-Topf</a><a href="/bereich/jahresabschluss">Jahresabschluss</a><a href="/package">Steuerberater</a>
 <a href="/bereich/dokumente">Dokumente</a><a href="/bereich/sicherheit">Sicherheit</a>
-{% if current_user %}<div class="user">{{ current_user.email }}</div><form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost" type="submit">Abmelden</button></form>{% endif %}
+<div class="user">{{ current_user.email }}</div><form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost" type="submit">Abmelden</button></form>
 </nav><div class="scrim" id="scrim"></div>
+{% endif %}
 <main class="content">{% for cat,msg in get_flashed_messages(with_categories=true) %}<div class="panel notice">{{ msg }}</div>{% endfor %}{% block content %}{% endblock %}</main>
-<nav class="bottom"><a href="/">Start</a><a href="/review">Ordner</a><a class="cam" href="/scan" aria-label="Beleg scannen">◎</a><a href="/bank">Bank</a><button id="moreBtn" type="button">Mehr</button></nav>
+{% if current_user %}<nav class="bottom"><a href="/">Start</a><a href="/review">Ordner</a><a class="cam" href="/scan" aria-label="Beleg scannen">◎</a><a href="/bank">Bank</a><button id="moreBtn" type="button">Mehr</button></nav>{% endif %}
 <div class="toast" id="toast"></div>
 <script>
 const d=document.getElementById('drawer'),sc=document.getElementById('scrim');
-function menu(o){d.classList.toggle('open',o);sc.classList.toggle('open',o)}
-document.getElementById('menuBtn').onclick=()=>menu(true);document.getElementById('moreBtn').onclick=()=>menu(true);sc.onclick=()=>menu(false);
+function menu(o){if(d){d.classList.toggle('open',o);sc.classList.toggle('open',o)}}
+const mb=document.getElementById('menuBtn'),more=document.getElementById('moreBtn');
+if(mb)mb.onclick=()=>menu(true);if(more)more.onclick=()=>menu(true);if(sc)sc.onclick=()=>menu(false);
 function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',3200)}
-if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/service-worker.js').catch(()=>{});
+if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/service-worker.js?v=3').catch(()=>{});
 if(navigator.vibrate&&localStorage.getItem('ayra-vibration')!=='off')document.addEventListener('click',e=>{if(e.target.closest('button,a'))navigator.vibrate(8)});
 </script>{% block scripts %}{% endblock %}</body></html>

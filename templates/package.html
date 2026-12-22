@@ -1,7 +1,4 @@
-{% extends "base.html" %}
-{% set active = 'package' %}
-{% block ptitle %}Paket &amp; DATEV{% endblock %}
-{% block title %}Steuerberater-Paket – Ayra{% endblock %}
+{% extends "base.html" %}{% block title %}Steuerberater – Ayra{% endblock %}
 {% macro zeitraum(prefix) %}
   <div class="period-picker">
     <label for="{{ prefix }}-period" class="field-label">Zeitraum auswählen</label>
@@ -17,46 +14,16 @@
     <p class="period-help" id="{{ prefix }}-help">Beide Tage zählen mit. Belege ohne Belegdatum sind im gewählten Zeitraum nicht enthalten.</p>
   </div>
 {% endmacro %}
-{% block content %}
-<div class="package-page">
-  <div class="package-heading"><div><span class="package-eyebrow">FÜR DEINE STEUERBERATUNG</span><h1>Alles gut vorbereitet.</h1><p>Zeitraum wählen und Belege mit Auswertung als Paket herunterladen.</p></div></div>
-  {% if error %}<div class="package-error" role="alert"><strong>Bitte prüfen:</strong> {{ error }}</div>{% endif %}
-  {% for category, message in get_flashed_messages(with_categories=true) %}<div class="package-error" role="status">{{ message }}</div>{% endfor %}
-  <div class="package-grid">
-    <div>
-      <section class="panel package-card"><div class="package-card-top"><div><span class="package-kicker">01 / PAKET</span><h2>Steuerberater-Paket</h2></div><span class="package-badge">ZIP</span></div>
-        <p class="package-intro">Belege, Excel-Auswertung und PDF-Deckblatt in einer Datei.</p>
-        <form method="post" action="/package" class="export-form">
-          {{ zeitraum('package') }}
-          <div class="package-options">
-            <label><input type="checkbox" name="anonymize" {% if request.form.get('anonymize') %}checked{% endif %}><span><strong>Notizen weglassen</strong><small>Nur in der Auswertung; die Originalbelege bleiben unverändert und identifizierbar.</small></span></label>
-            <label><input type="checkbox" name="exclude_private" {% if request.form.get('exclude_private') %}checked{% endif %}><span><strong>Private Belege ausschließen</strong><small>Erkennt Belege, deren Notiz „privat“ enthält.</small></span></label>
-          </div>
-          <button class="btn scan-primary export-button" type="submit">Paket erstellen &amp; herunterladen</button>
-        </form>
-      </section>
-      <section class="panel package-card"><div class="package-card-top"><div><span class="package-kicker">02 / DATEV</span><h2>DATEV-Export</h2></div><span class="package-badge">CSV + ZIP</span></div>
-        <p class="package-intro">Buchungsvorschlag und Belege für deine Kanzlei.</p>
-        <form method="post" action="/datev" class="export-form">
-          {{ zeitraum('datev') }}
-          <div class="package-options"><label><input type="checkbox" name="exclude_private" {% if request.form.get('exclude_private') %}checked{% endif %}><span><strong>Private Belege ausschließen</strong><small>Erkennt Belege, deren Notiz „privat“ enthält.</small></span></label></div>
-          <button class="btn ghost export-button" type="submit">DATEV-Export herunterladen</button>
-        </form>
-        <p class="package-footnote">DATEV nur für ein Kalenderjahr je Export. Konten, Steuerschlüssel, Wirtschaftsjahr und Format bitte vor dem Import von deiner Steuerberatung prüfen lassen.</p>
-      </section>
-    </div>
-    <div>
-      <section class="panel package-card"><div class="package-card-top"><div><span class="package-kicker">DEINE PAKETE</span><h2>Bisher erstellt</h2></div><span class="package-badge">{{ pkgs|length }}</span></div>
-        {% if pkgs %}
-        <div class="table-wrap"><table class="responsive-table"><tr><th>Zeitraum</th><th>Erstellt</th><th>Belege</th><th>Betrag</th><th></th></tr>
-          {% for p in pkgs %}<tr><td data-label="Zeitraum"><span class="cell-value">{{ p.period_label }}</span></td><td data-label="Erstellt"><span class="cell-value">{{ p.created_at[:16] }}</span></td><td data-label="Belege"><span class="cell-value">{{ p.doc_count }}</span></td><td data-label="Betrag"><span class="cell-value">{{ ("%.2f"|format(p.total)).replace('.', ',') }} €</span></td><td><a class="btn ghost sm" href="/packages/{{ p.id }}/download" aria-label="Paket {{ p.period_label }} herunterladen">Herunterladen</a></td></tr>{% endfor %}
-        </table></div>
-        {% else %}<p class="package-empty">Noch keine Pakete erstellt. Dein erstes Paket erscheint nach dem Erstellen hier.</p>{% endif %}
-      </section>
-      <section class="panel package-card package-contents"><span class="package-kicker">GUT ZU WISSEN</span><h2>Das ist im Paket</h2><ul><li><strong>Belege</strong> – nach Kategorien sortiert</li><li><strong>Excel</strong> – Übersicht und Summen</li><li><strong>PDF</strong> – Deckblatt zur Zusammenfassung</li></ul><p>Das Paket wird heruntergeladen, nicht automatisch versendet. Bitte Angaben und Vollständigkeit vor dem Weiterleiten prüfen.</p></section>
-    </div>
-  </div>
-</div>
-<link rel="stylesheet" href="/static/package-premium.css">
-{% endblock %}
-{% block scripts %}<script src="/static/package-period.js" defer></script>{% endblock %}
+{% block content %}<h1>Steuerberater</h1><p class="muted">Paket herunterladen und selbst weitergeben. Ayra sendet nichts ohne dein Ja.</p>
+{% if error %}<div class="panel notice">{{ error }}</div>{% endif %}
+<section class="panel"><h2>Steuerberater-Paket</h2><p class="muted">Belege, Auswertung und PDF in einer ZIP-Datei.</p>
+<form method="post" action="/package">{{ zeitraum('package') }}
+<div class="package-options"><label><input type="checkbox" name="anonymize"><span><b>Notizen weglassen</b></span></label>
+<label><input type="checkbox" name="exclude_private"><span><b>Private Belege ausschließen</b></span></label></div>
+<button class="btn big" type="submit">Paket herunterladen</button></form></section>
+<section class="panel"><h2>DATEV-Export</h2><p class="muted">Buchungsvorschlag und Belege als CSV/ZIP. Vor Import vom Steuerberater prüfen lassen.</p>
+<form method="post" action="/datev">{{ zeitraum('datev') }}
+<div class="package-options"><label><input type="checkbox" name="exclude_private"><span><b>Private Belege ausschließen</b></span></label></div>
+<button class="btn ghost big" type="submit">DATEV herunterladen</button></form></section>
+<section class="panel"><h2>Bisher erstellt</h2>{% if pkgs %}<div class="list">{% for p in pkgs %}<div class="list-row"><span><b>{{ p.period_label }}</b><br><span class="muted">{{ p.created_at[:16] }} · {{ p.doc_count }} Belege</span></span><a class="btn ghost sm" href="/packages/{{ p.id }}/download">Herunterladen</a></div>{% endfor %}</div>{% else %}<p class="muted">Noch keine Pakete.</p>{% endif %}</section>
+{% endblock %}{% block scripts %}<script src="/static/package-period.js?v=3" defer></script>{% endblock %}

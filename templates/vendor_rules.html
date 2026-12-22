@@ -1,28 +1,5 @@
-{% extends "base.html" %}
-{% set active = 'rules' %}
-{% block ptitle %}Gelernte Händler{% endblock %}
-{% block title %}Gelernte Händler{% endblock %}
-{% block content %}
-<h1>Gelernte Händler-Regeln</h1>
-<p class="muted">Jedes Mal, wenn du einen Beleg korrigierst, merkt sich der Buchhalter: „Händler X gehört zu Kategorie Y". Beim nächsten Mal wird dieser Händler sofort richtig einsortiert – ganz ohne Regelwerk pflegen.</p>
-
-<div class="panel">
-<div class="table-wrap"><table class="responsive-table">
-  <tr><th>Händler (Schlüssel)</th><th>Kategorie</th><th>gelernt</th><th></th></tr>
-  {% for r in rules %}
-  <tr>
-    <td data-label="Händler"><span class="cell-value">{{ r.vendor_key }}</span></td>
-    <td data-label="Kategorie"><span class="cell-value"><span class="cat-pill">{{ cat_labels.get(r.category, r.category) }}</span></span></td>
-    <td class="muted" data-label="Gelernt"><span class="cell-value">{{ r.count }}×</span></td>
-    <td>
-      <form method="POST" action="/vendor_rules/{{ r.vendor_key }}/delete" style="display:inline" onsubmit="return confirm('Regel löschen?')">
-        <button class="btn ghost sm" type="submit" aria-label="Regel löschen">Löschen</button>
-      </form>
-    </td>
-  </tr>
-  {% else %}
-  <tr><td colspan="4" class="muted">Noch keine Regeln. Korrigiere einen Beleg, dann erscheint er hier.</td></tr>
-  {% endfor %}
-</table></div>
-</div>
-{% endblock %}
+{% extends "base.html" %}{% block title %}Belege & Ordner – Ayra{% endblock %}{% block content %}
+<h1>Gelernte Händler</h1><p class="muted">Ayra merkt sich, in welchen Ordner ein Händler gehört.</p><div class="panel">
+{% if rules %}<div class="list">{% for r in rules %}<div class="list-row"><span><b>{{ r.vendor_key }}</b><br><span class="muted">{{ cat_labels.get(r.category,r.category) }} · {{ r.count }}× gelernt</span></span>
+<form method="post" action="/vendor_rules/{{ r.vendor_key }}/delete" onsubmit="return confirm('Regel löschen?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost sm">Löschen</button></form></div>{% endfor %}</div>
+{% else %}<p class="muted">Noch keine gelernten Händler.</p>{% endif %}</div><p><a class="btn ghost" href="/review">Zurück zu Belege &amp; Ordner</a></p>{% endblock %}

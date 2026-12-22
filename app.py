@@ -223,6 +223,7 @@ def review():
 @app.route("/doc/<int:doc_id>", methods=["GET", "POST"])
 def doc_detail(doc_id):
     if request.method == "POST":
+        check_csrf()
         category = request.form.get("category")
         vendor = request.form.get("vendor")
         date = request.form.get("doc_date")
@@ -244,7 +245,7 @@ def doc_detail(doc_id):
 
 @app.route("/doc/<int:doc_id>/delete", methods=["POST"])
 def doc_delete(doc_id):
-    E.delete_doc(doc_id)
+    check_csrf(); E.delete_doc(doc_id)
     return redirect(url_for("review"))
 
 @app.route("/bank")
@@ -266,8 +267,7 @@ def bank():
 
 @app.route("/ordner")
 def ordner():
-    tree = E.folder_tree()
-    return render_template("ordner.html", tree=tree, cat_labels=E.CAT_LABEL)
+    return redirect(url_for("review"),code=302)
 
 @app.route("/vendor_rules")
 def vendor_rules():
@@ -276,11 +276,12 @@ def vendor_rules():
 
 @app.route("/vendor_rules/<key>/delete", methods=["POST"])
 def vendor_rule_delete(key):
+    check_csrf()
     import sqlite3
     c = E.db()
     c.execute("DELETE FROM vendor_rules WHERE vendor_key=? AND user_id=?", (key,session["user_id"]))
     c.commit(); c.close()
-    return redirect(url_for("vendor_rules"))
+    return redirect(url_for("review"))
 
 def package_page(error=None, code=200):
     periods = sorted({d['doc_date'][:7] for d in E.all_docs() if d['doc_date'] and len(d['doc_date']) >= 7}, reverse=True)
@@ -399,6 +400,16 @@ def email_import():
 def email_clear():
     verify_email_post();mail.clear_items(email_owner());flash('Suchergebnisse verworfen.', 'ok');return redirect(url_for('email_page'))
 
+
+@app.route("/dashboard")
+@app.route("/home")
+@app.route("/belege")
+def old_alias():
+    return redirect(url_for("index" if request.path in ("/dashboard","/home") else "review"),code=302)
+@app.route("/paket")
+@app.route("/steuerberater")
+def old_package_alias():
+    return redirect(url_for("package"),code=302)
 @app.route("/health")
 def health():
     return "ok"
