@@ -3,7 +3,7 @@
 <meta name="color-scheme" content="only light"><meta name="theme-color" content="#ffffff">
 <title>{% block title %}Ayra – Beleg-Scan Ultra Premium{% endblock %}</title>
 <link rel="manifest" href="/static/manifest.json"><link rel="icon" href="/static/mark-192.png"><link rel="apple-touch-icon" href="/static/mark-192.png">
-<link rel="stylesheet" href="/static/ayra-premium.css?v=3">{% block head %}{% endblock %}</head>
+<link rel="stylesheet" href="/static/ayra-premium.css?v=4">{% block head %}{% endblock %}</head>
 <body class="{% if current_user %}app{% else %}auth-only{% endif %}">
 {% if current_user %}
 <header class="top"><button class="icon" id="menuBtn" aria-label="Menü">☰</button><a class="brand" href="/">AYRA</a>
@@ -20,7 +20,12 @@
 </nav><div class="scrim" id="scrim"></div>
 {% endif %}
 <main class="content">{% for cat,msg in get_flashed_messages(with_categories=true) %}<div class="panel notice">{{ msg }}</div>{% endfor %}{% block content %}{% endblock %}</main>
-{% if current_user %}<nav class="bottom"><a href="/">Start</a><a href="/review">Ordner</a><a class="cam" href="/scan" aria-label="Beleg scannen">◎</a><a href="/bank">Bank</a><button id="moreBtn" type="button">Mehr</button></nav>{% endif %}
+{% if current_user %}<nav class="bottom">
+<a class="{{ 'active' if request.path=='/' }}" href="/"><svg viewBox="0 0 24 24" fill="none"><path d="M4 11l8-7 8 7v9h-6v-6H10v6H4z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Start</a>
+<a class="{{ 'active' if request.path=='/review' }}" href="/review"><svg viewBox="0 0 24 24" fill="none"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z" stroke="currentColor" stroke-width="1.8"/></svg>Ordner</a>
+<a class="cam" href="/scan" aria-label="Beleg scannen">◎</a>
+<a class="{{ 'active' if request.path=='/bank' }}" href="/bank"><svg viewBox="0 0 24 24" fill="none"><path d="M3 9l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Bank</a>
+<button id="moreBtn" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>Mehr</button></nav>{% endif %}
 <div class="toast" id="toast"></div>
 <script>
 const d=document.getElementById('drawer'),sc=document.getElementById('scrim');
@@ -28,6 +33,6 @@ function menu(o){if(d){d.classList.toggle('open',o);sc.classList.toggle('open',o
 const mb=document.getElementById('menuBtn'),more=document.getElementById('moreBtn');
 if(mb)mb.onclick=()=>menu(true);if(more)more.onclick=()=>menu(true);if(sc)sc.onclick=()=>menu(false);
 function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',3200)}
-if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/service-worker.js?v=3').catch(()=>{});
+if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/service-worker.js?v=4').catch(()=>{});
 if(navigator.vibrate&&localStorage.getItem('ayra-vibration')!=='off')document.addEventListener('click',e=>{if(e.target.closest('button,a'))navigator.vibrate(8)});
 </script>{% block scripts %}{% endblock %}</body></html>

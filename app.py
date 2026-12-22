@@ -477,6 +477,48 @@ def send_all():
                      download_name=os.path.basename(zip_path))
 
 
+@app.template_filter("eur")
+def eur(v):
+    try: return f"{float(v):,.2f}".replace(",","X").replace(".",",").replace("X",".")+" €"
+    except Exception: return "0,00 €"
+SECTION_META={
+ "winorder":("Kasse & WinOrder","Datei wählen. Ayra legt sie sicher ab und liest CSV-Umsätze.",["WinOrder-Datei wählen","Ayra prüft die Datei","Umsätze unten sehen"]),
+ "tagesabschluss":("Tagesabschluss","Ein Tag, alle Zahlen. Ruhig und klar.",["Datum wählen","Bar und Karte eintragen","Speichern"]),
+ "lieferplattformen":("Lieferplattformen","Umsatz und Gebühren je Plattform.",["Plattform wählen","Umsatz eintragen","Gebühren eintragen"]),
+ "warenkosten":("Warenkosten","Preis und Kosten je Produkt.",["Produkt eintragen","Preis eintragen","Kosten eintragen"]),
+ "mitarbeiter":("Mitarbeiter","Fahrer und Minijobber an einem Platz.",["Name eintragen","Art wählen","Stunden und Lohn eintragen"]),
+ "monat-steuer":("Monat & Steuer","Die Zahlen für deinen Elster-Entwurf.",["Monat wählen","Umsätze eintragen","Elster öffnen"]),
+ "steuer-topf":("Steuer-Topf","Sieh sofort, wie viel schon gespart ist.",["Ziel eintragen","Gespart eintragen","Stand sehen"]),
+ "jahresabschluss":("Jahresabschluss","Das ganze Jahr auf einen Blick.",["Jahr wählen","Einnahmen eintragen","Ausgaben eintragen"]),
+ "steuerberater":("Steuerberater","Kontakt und Notizen. Gesendet wird nur mit deinem Ja.",["Name eintragen","E-Mail eintragen","Notiz schreiben"]),
+ "dokumente":("Dokumente","Wichtige Dateien sicher ablegen.",["Titel eintragen","Datei wählen","Speichern"]),
+ "sicherheit":("Sicherheit","Dein Konto. Deine Daten. Nur für dich.",["E-Mail prüfen","Passwort schützen","Abmelden wenn fertig"]),
+ "ordner-neu":("Eigene Ordner","Ordner so nennen, wie du sie brauchst.",["Name eintragen","Speichern","Belege zuordnen"]),
+}
+FIELD_LABELS={"month":"Monat","sales7":"Umsatz 7 % brutto","sales19":"Umsatz 19 % brutto","cash":"Bar","card":"Karte","date":"Datum","total":"Umsatz gesamt","note":"Notiz","platform":"Plattform","sales":"Umsatz","fees":"Gebühren","product":"Produkt","price":"Preis","cost":"Warenkosten","name":"Name","type":"Art","hours":"Stunden","wage":"Lohn","vat_in":"Vorsteuer","target":"Ziel","saved":"Gespart","year":"Jahr","income":"Einnahmen","expenses":"Ausgaben","status":"Status","email":"E-Mail","title":"Titel","file":"Datei","csv_numbers":"CSV-Zahlen gelesen","csv_sum":"CSV-Summe","csv_error":"Hinweis"}
+MONEY={"sales7","sales19","cash","card","total","sales","fees","price","cost","wage","vat_in","target","saved","income","expenses","csv_sum"}
+def section_context(kind,records):
+    vals=[]
+    for r in records:
+        d=r.get("data") or {}
+        total=(num(d.get("sales7")) or 0)+(num(d.get("sales19")) or 0) if kind in ("winorder","monat-steuer") else (r.get("amount") or num(d.get("total")) or num(d.get("sales")) or 0)
+        vals.append((str(r.get("record_date") or d.get("month") or d.get("date") or "")[-7:],float(total or 0)))
+    mx=max([v for _,v in vals],default=0)
+    chart=[{"label":l or "—","value":v,"pct":round(v/mx*100) if mx else 0} for l,v in reversed(vals[:8])]
+    latest=records[0]["data"] if records else {}
+    stats=[("Einträge",str(len(records))),("Summe",eur(sum(v for _,v in vals)))]
+    if kind in ("winorder","monat-steuer"):
+        stats=[("Umsatz gesamt",eur(sum((num((r.get("data") or {}).get("sales7")) or 0)+(num((r.get("data") or {}).get("sales19")) or 0) for r in records))),
+               ("7 % Umsatz",eur(sum(num((r.get("data") or {}).get("sales7")) or 0 for r in records))),
+               ("19 % Umsatz",eur(sum(num((r.get("data") or {}).get("sales19")) or 0 for r in records))),
+               ("Bar / Karte",eur(sum(num((r.get("data") or {}).get("cash")) or 0 for r in records))+" / "+eur(sum(num((r.get("data") or {}).get("card")) or 0 for r in records)))]
+    elif kind=="steuer-topf":
+        t=num(latest.get("target")) or 0; sv=num(latest.get("saved")) or 0
+        stats=[("Ziel",eur(t)),("Gespart",eur(sv)),("Fehlt noch",eur(max(t-sv,0)))]
+    elif kind=="warenkosten":
+        pr=num(latest.get("price")) or 0; co=num(latest.get("cost")) or 0
+        stats=[("Produkte",str(len(records))),("Letzter Preis",eur(pr)),("Gewinn je Stück",eur(pr-co))]
+    return {"meta":SECTION_META.get(kind,(kind,"",[])),"stats":stats,"chart":chart,"labels":FIELD_LABELS,"money":MONEY}
 SECTIONS={
  "winorder":("WinOrder","Datei hochladen (.wob, CSV, PDF). CSV-Umsätze werden gelesen; .wob wird sicher abgelegt, Auswertung nur wenn Parser/Key eingerichtet ist.",[("Monat","month"),("Umsatz 7 % brutto","sales7"),("Umsatz 19 % brutto","sales19"),("Bar","cash"),("Karte","card")]),
  "tagesabschluss":("Tagesabschluss / Kasse","Umsatz, Bar, Karte und Plattformen eintragen.",[("Datum","date"),("Umsatz gesamt","total"),("Bar","cash"),("Karte","card"),("Notiz","note")]),
@@ -518,7 +560,13 @@ def section(kind):
         E.add_record(kind,data.get("name") or data.get("title") or data.get("platform") or title,amount,date,data,file_path)
         return redirect(url_for("section",kind=kind))
     records=E.list_records(kind)
-    return render_template("section.html",kind=kind,title=title,info=info,fields=fields,records=records,csrf=csrf_token())
+    rich=[]
+    for label,key in fields:
+        typ="month" if key=="month" else "date" if key=="date" else "email" if key=="email" else "text"
+        mode="decimal" if key in MONEY or key in ("hours","year") else "text"
+        ph="2026-12" if key=="month" else "0,00" if key in MONEY else label
+        rich.append({"label":label,"key":key,"type":typ,"mode":mode,"placeholder":ph,"money":key in MONEY})
+    return render_template("section.html",kind=kind,title=title,info=info,fields=rich,records=records,csrf=csrf_token(),**section_context(kind,records))
 @app.route("/bereich/<kind>/<int:rid>/delete",methods=["POST"])
 def section_delete(kind,rid):
     check_csrf(); E.delete_record(rid); return redirect(url_for("section",kind=kind))

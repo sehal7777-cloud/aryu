@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block content %}<h1>Elster</h1><p class="muted">Entwurf – noch nicht gesendet. Zahlen zuerst unter Monat &amp; Steuer eintragen.</p>
+{% extends "base.html" %}{% block content %}<section class="page-hero compact"><p class="eyebrow">AYRA</p><h1>Elster</h1></section><p class="muted">Entwurf – noch nicht gesendet. Zahlen zuerst unter Monat &amp; Steuer eintragen.</p>
 <div class="panel">{% if has %}<p>Monat: <b>{{ month }}</b></p><table><tr><td>81 · Umsatz 19 % netto</td><td>{{ k81 }} €</td></tr><tr><td>86 · Umsatz 7 % netto</td><td>{{ k86 }} €</td></tr><tr><td>66 · Vorsteuer</td><td>{{ "%.2f"|format(vat_in) }} €</td></tr><tr><td><b>83 · Zu zahlen</b></td><td><b>{{ "%.2f"|format(due) }} €</b></td></tr></table>
 <p><a class="btn" href="/elster.xml">ELSTER-XML herunterladen</a></p><p class="muted">In Mein ELSTER: Umsatzsteuer-Voranmeldung öffnen, Formulardaten hochladen, prüfen, selbst senden. Steuernummer/Firma müssen im Original-Formular stimmen.</p>
 {% else %}<p>Noch kein Umsatz eingetragen.</p><a class="btn" href="/bereich/monat-steuer">Monat eintragen</a>{% endif %}</div>{% endblock %}
