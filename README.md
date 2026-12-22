@@ -21,10 +21,22 @@ Die Oberfläche passt sich an Handy und Desktop an und kann bei geeigneter HTTPS
 
 **Sicherheit:** Die bestehende App hat keine Anmeldung und ist nicht für eine öffentliche Bereitstellung geeignet. Echte Belege nicht in einer ungesicherten öffentlichen Vorschau hochladen. Technische Sicherheitsprüfung und gesicherte Bereitstellung sind vor einem Praxiseinsatz erforderlich.
 
-## E-Mail-Testmodus
-
-`AYRA_DEMO=1 python app.py` startet eine ungeschützte Testansicht mit fiktiven Anhängen, keine echten Zugangsdaten verwenden. Echte IMAP-Anmeldungen werden im Demo-Modus und für Remote-Clients abgewiesen. Die gesammelten Anhänge sind temporär pro Browser-Session im Arbeitsspeicher (bis zu 20 Minuten), nicht persistent und nicht automatisch aktualisiert.
-
 ## Bankabgleich – Sicherheitsanpassung
 
 Automatische Zuordnung nur bei gleichem Betrag auf den Cent, Datum innerhalb von fünf Tagen und erkennbarer Händlerübereinstimmung. Bei gleich gut passenden Kandidaten bleibt der Umsatz offen. Bereits zugeordnete Belege werden nicht erneut vergeben. Nach der Korrektur eines verknüpften Belegs wird der Umsatz wieder geöffnet. Bitte Zuordnungen dennoch fachlich prüfen.
+
+
+## Ayra Ultra Premium, Konten und Railway
+
+- Registrierung/Anmeldung mit E-Mail und Passwort (sicher gehasht). Jeder Nutzer sieht nur eigene Belege, Bankdaten, Pakete und Einträge.
+- Übersicht: nur Kamera „Beleg scannen“, darunter „Hochladen“, darunter Grafik. Premium-Weiß, kein Schwarz/Demo.
+- Bestehende Daten ohne Besitzer werden beim ersten Konto zugeordnet. Optional in Railway `AYRA_LEGACY_OWNER_EMAIL` setzen, damit nur diese E-Mail alte Daten übernehmen kann.
+- Persistenz: In Railway ein Volume anhängen und `AYRA_DATA_DIR` auf den Mount-Pfad setzen, sonst gehen Datenbank/Dateien bei Redeploy verloren.
+- Pflicht: `AYRA_SESSION_SECRET` als lange Zufallszeichenkette in Railway setzen.
+- Passwort vergessen per Resend (API-Key niemals in Code/Chat):
+  - `RESEND_API_KEY` = Resend API-Key
+  - `RESEND_FROM_EMAIL` = verifizierte Absenderadresse, z. B. `Ayra <noreply@leout.de>`
+  - `APP_BASE_URL` = öffentliche HTTPS-Adresse, z. B. `https://www.leout.de`
+  In Resend zuerst Domain/Absender verifizieren. Ohne diese Variablen zeigt Ayra ehrlich „nicht eingerichtet“. Reset-Links laufen nach 1 Stunde ab, sind einmalig und nur gehasht gespeichert.
+- Optional: `AYRA_ALLOW_IMAP=1` für einmalige IMAP-Suche (WEB.DE/GMX/Gmail, Passwort wird nicht gespeichert). Echtes Gmail OAuth braucht zusätzlich Google Client-ID/Secret und feste Redirect-URI; noch nicht aktiv.
+- KI-Beleglesen läuft hier über Tesseract OCR auf dem Server, nicht über einen externen KI-Key. Ergebnisse prüfen.

@@ -4,18 +4,23 @@ OCR, Daten-Extraktion, Kategorisierung, Bank-Abgleich und Steuerberater-Export.
 
 Alle Pfade sind relativ zu BASE (= Ordner dieser App).
 """
-import os, re, sqlite3, shutil, hashlib, io, datetime, json, subprocess, tempfile, secrets
+import os, re, sqlite3, shutil, hashlib, io, datetime, json, subprocess, tempfile, secrets, contextvars
 from PIL import Image, ImageOps, ImageFilter
 import pytesseract
 from pdf2image import convert_from_path
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.path.join(BASE, "data")
-INBOX = os.path.join(BASE, "inbox")
-ARCHIVE = os.path.join(BASE, "archive")
-BANK = os.path.join(BASE, "bank")
-PKGS = os.path.join(BASE, "packages")
-UPLOADS = os.path.join(BASE, "uploads")
+# On Railway attach a persistent volume and set AYRA_DATA_DIR to its mount path.
+STORE = os.path.abspath(os.environ.get("AYRA_DATA_DIR") or BASE)
+DATA = os.path.join(STORE, "data")
+INBOX = os.path.join(STORE, "inbox")
+ARCHIVE = os.path.join(STORE, "archive")
+BANK = os.path.join(STORE, "bank")
+PKGS = os.path.join(STORE, "packages")
+UPLOADS = os.path.join(STORE, "uploads")
+_current_user = contextvars.ContextVar("ayra_current_user", default=None)
+def set_current_user(user_id): return _current_user.set(user_id)
+def uid(): return _current_user.get()
 DB = os.path.join(DATA, "buchhalter.db")
 
 os.makedirs(DATA, exist_ok=True)
@@ -147,9 +152,64 @@ def init_db():
         doc_count INTEGER,
         total REAL
     );
+    CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL, created_at TEXT NOT NULL, last_login_at TEXT);
+    CREATE TABLE IF NOT EXISTS password_resets (
+        token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at TEXT NOT NULL, used_at TEXT);
+    CREATE TABLE IF NOT EXISTS records (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kind TEXT NOT NULL,
+        title TEXT, amount REAL, record_date TEXT, data TEXT NOT NULL DEFAULT '{}',
+        file_path TEXT, created_at TEXT NOT NULL);
     """)
-    c.commit()
-    c.close()
+    for table in ("documents","bank_tx","vendor_rules","packages"):
+        cols={r[1] for r in c.execute(f"PRAGMA table_info({table})")}
+        if "user_id" not in cols: c.execute(f"ALTER TABLE {table} ADD COLUMN user_id INTEGER")
+    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS vendor_rules_user_key ON vendor_rules(user_id,vendor_key)")
+    c.execute("CREATE INDEX IF NOT EXISTS documents_user ON documents(user_id)")
+    c.execute("CREATE INDEX IF NOT EXISTS bank_tx_user ON bank_tx(user_id)")
+    c.execute("CREATE INDEX IF NOT EXISTS records_user_kind ON records(user_id,kind)")
+    c.commit(); c.close()
+
+def claim_legacy_data(user_id, email):
+    """Assign pre-login rows once. AYRA_LEGACY_OWNER_EMAIL can restrict the claim."""
+    owner=os.environ.get("AYRA_LEGACY_OWNER_EMAIL","").strip().lower()
+    if owner and owner != email.lower(): return False
+    c=db()
+    try:
+        if c.execute("SELECT COUNT(*) FROM users").fetchone()[0] != 1: return False
+        for table in ("documents","bank_tx","vendor_rules","packages"):
+            c.execute(f"UPDATE {table} SET user_id=? WHERE user_id IS NULL",(user_id,))
+        c.commit(); return True
+    finally: c.close()
+
+def add_record(kind,title,amount,record_date,data,file_path=None):
+    c=db(); cur=c.execute("INSERT INTO records(user_id,kind,title,amount,record_date,data,file_path,created_at) VALUES(?,?,?,?,?,?,?,?)",
+      (uid(),kind,title,amount,record_date,json.dumps(data,ensure_ascii=False),file_path,datetime.datetime.now().isoformat(timespec='seconds')))
+    c.commit(); rid=cur.lastrowid; c.close(); return rid
+
+def list_records(kind):
+    c=db(); rows=c.execute("SELECT * FROM records WHERE user_id=? AND kind=? ORDER BY record_date DESC,id DESC",(uid(),kind)).fetchall(); c.close()
+    out=[]
+    for r in rows:
+        d=dict(r)
+        try:d["data"]=json.loads(d["data"] or "{}")
+        except Exception:d["data"]={}
+        out.append(d)
+    return out
+
+def delete_record(record_id):
+    c=db(); r=c.execute("SELECT file_path FROM records WHERE id=? AND user_id=?",(record_id,uid())).fetchone()
+    if r:
+        c.execute("DELETE FROM records WHERE id=? AND user_id=?",(record_id,uid())); c.commit()
+        if r[0] and os.path.isfile(r[0]):
+            try:os.remove(r[0])
+            except OSError:pass
+    c.close(); return bool(r)
+
+def monthly_chart():
+    c=db(); rows=c.execute("SELECT substr(doc_date,1,7) m,COALESCE(SUM(amount),0) FROM documents WHERE user_id=? AND doc_date IS NOT NULL GROUP BY m ORDER BY m DESC LIMIT 12",(uid(),)).fetchall(); c.close()
+    return list(reversed([(r[0],round(r[1],2)) for r in rows if r[0]]))
 
 # ---------------------------------------------------------------------------
 # OCR & Bildvorverarbeitung
@@ -389,7 +449,7 @@ def lookup_vendor_rule(vendor):
     if not key:
         return None
     c = db()
-    r = c.execute("SELECT category FROM vendor_rules WHERE vendor_key=?", (key,)).fetchone()
+    r = c.execute("SELECT category FROM vendor_rules WHERE vendor_key=? AND user_id=?", (f"{uid()}:{key}",uid())).fetchone()
     c.close()
     return r["category"] if r else None
 
@@ -400,13 +460,13 @@ def learn_vendor_rule(vendor, category, connection=None):
     own_connection = connection is None
     c = connection if connection is not None else db()
     now = datetime.date.today().isoformat()
-    r = c.execute("SELECT count FROM vendor_rules WHERE vendor_key=?", (key,)).fetchone()
+    r = c.execute("SELECT count FROM vendor_rules WHERE vendor_key=? AND user_id=?", (f"{uid()}:{key}",uid())).fetchone()
     if r:
-        c.execute("UPDATE vendor_rules SET count=count+1, category=?, last_used=? WHERE vendor_key=?",
-                  (category, now, key))
+        c.execute("UPDATE vendor_rules SET count=count+1, category=?, last_used=? WHERE vendor_key=? AND user_id=?",
+                  (category, now, f"{uid()}:{key}", uid()))
     else:
-        c.execute("INSERT INTO vendor_rules(vendor_key,category,count,last_used) VALUES(?,?,1,?)",
-                  (key, category, now))
+        c.execute("INSERT INTO vendor_rules(vendor_key,category,count,last_used,user_id) VALUES(?,?,1,?,?)",
+                  (f"{uid()}:{key}", category, now, uid()))
     if own_connection:
         c.commit()
         c.close()
@@ -427,10 +487,13 @@ def archive_path_for(doc_id, category, vendor, date, ext):
             y, m = str(d.year), f"{d.month:02d}"
         except Exception:
             pass
-    folder = os.path.join(ARCHIVE, folder_name(category), y, m)
+    folder = os.path.join(ARCHIVE, str(uid() or "legacy"), folder_name(category), y, m)
     os.makedirs(folder, exist_ok=True)
     name = f"{doc_id:05d}_{safe_name(vendor)}_{date or 'nodate'}{ext}"
     return os.path.join(folder, name)
+
+def secure_original(name):
+    return re.sub(r"[^A-Za-z0-9._-]+","_",os.path.basename(name or "beleg"))[:100]
 
 def process_document(path, original_name=None, note=None):
     """OCR + Extraktion + Kategorisierung + Speichern. Gibt Doc-Dict zurück."""
@@ -439,12 +502,12 @@ def process_document(path, original_name=None, note=None):
     # Duplikat-Check per Hash
     h = hashlib.md5(open(path, "rb").read()).hexdigest()
     c = db()
-    dup = c.execute("SELECT id FROM documents WHERE hash=?", (h,)).fetchone()
+    dup = c.execute("SELECT id FROM documents WHERE hash=? AND user_id=?", (h,uid())).fetchone()
     if dup:
         c.close()
         return {"error": "duplicate", "id": dup["id"]}
     # Inbox-Kopie
-    inbox_name = f"{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}_{original_name}"
+    inbox_name = f"{uid()}_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}_{secrets.token_hex(4)}_{secure_original(original_name)}"
     inbox_path = os.path.join(INBOX, inbox_name)
     shutil.copy(path, inbox_path)
     mime = "application/pdf" if ext == ".pdf" else "image"
@@ -459,25 +522,25 @@ def process_document(path, original_name=None, note=None):
     ptype = detect_payment_type(text)
     cur = c.execute(
         """INSERT INTO documents
-           (filename,original_path,archive_path,mime,ext,uploaded_at,ocr_text,
+           (user_id,filename,original_path,archive_path,mime,ext,uploaded_at,ocr_text,
             vendor,doc_date,amount,vat_rate,net,category,payment_type,status,note,hash)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-        (original_name, inbox_path, "", mime, ext,
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (uid(), original_name, inbox_path, "", mime, ext,
          datetime.datetime.now().isoformat(timespec="seconds"), text,
          vendor, date, amount, vat, net, category, ptype, "new", note or "", h))
     doc_id = cur.lastrowid
     # ins Archiv verschieben
     ap = archive_path_for(doc_id, category, vendor, date, ext)
     shutil.copy(path, ap)
-    c.execute("UPDATE documents SET archive_path=? WHERE id=?", (ap, doc_id))
+    c.execute("UPDATE documents SET archive_path=? WHERE id=? AND user_id=?", (ap, doc_id, uid()))
     c.commit()
-    doc = c.execute("SELECT * FROM documents WHERE id=?", (doc_id,)).fetchone()
+    doc = c.execute("SELECT * FROM documents WHERE id=? AND user_id=?", (doc_id,uid())).fetchone()
     c.close()
     return dict(doc)
 
 def reclassify(doc_id, category, vendor=None, amount=None, date=None, note=None, learn=True):
     c = db()
-    doc = c.execute("SELECT * FROM documents WHERE id=?", (doc_id,)).fetchone()
+    doc = c.execute("SELECT * FROM documents WHERE id=? AND user_id=?", (doc_id,uid())).fetchone()
     if not doc:
         c.close()
         return None
@@ -490,10 +553,10 @@ def reclassify(doc_id, category, vendor=None, amount=None, date=None, note=None,
     vat = doc["vat_rate"] or (19.0 if amount else 0)
     net = round(amount / (1 + vat / 100), 2) if amount else None
     # A correction can invalidate an existing match. Return it to the open queue.
-    c.execute("UPDATE bank_tx SET matched_doc_id=NULL, category=NULL WHERE matched_doc_id=?", (doc_id,))
+    c.execute("UPDATE bank_tx SET matched_doc_id=NULL, category=NULL WHERE matched_doc_id=? AND user_id=?", (doc_id,uid()))
     c.execute("""UPDATE documents SET vendor=?, category=?, amount=?, doc_date=?,
-                 net=?, status='reviewed', note=?, bank_tx_id=NULL WHERE id=?""",
-              (vendor, category, amount, date, net, note or doc["note"] or "", doc_id))
+                 net=?, status='reviewed', note=?, bank_tx_id=NULL WHERE id=? AND user_id=?""",
+              (vendor, category, amount, date, net, note or doc["note"] or "", doc_id, uid()))
     # Archiv-Datei neu ablegen
     ext = doc["ext"] or os.path.splitext(doc["archive_path"])[1]
     new_archive = archive_path_for(doc_id, category, vendor, date, ext)
@@ -504,11 +567,11 @@ def reclassify(doc_id, category, vendor=None, amount=None, date=None, note=None,
             os.removedirs(os.path.dirname(old_archive))
         except Exception:
             pass
-    c.execute("UPDATE documents SET archive_path=? WHERE id=?", (new_archive, doc_id))
+    c.execute("UPDATE documents SET archive_path=? WHERE id=? AND user_id=?", (new_archive, doc_id, uid()))
     if learn and vendor:
         learn_vendor_rule(vendor, category, connection=c)
     c.commit()
-    doc = dict(c.execute("SELECT * FROM documents WHERE id=?", (doc_id,)).fetchone())
+    doc = dict(c.execute("SELECT * FROM documents WHERE id=? AND user_id=?", (doc_id,uid())).fetchone())
     c.close()
     return doc
 
@@ -646,9 +709,9 @@ def import_bank(path, original_name=None):
     c = db()
     cnt = 0
     for r in rows:
-        c.execute("""INSERT INTO bank_tx (source_file,booking_date,value_date,counterparty,
-                     purpose,amount,raw_text) VALUES (?,?,?,?,?,?,?)""",
-                  (original_name or os.path.basename(path), r["booking_date"], r["booking_date"],
+        c.execute("""INSERT INTO bank_tx (user_id,source_file,booking_date,value_date,counterparty,
+                     purpose,amount,raw_text) VALUES (?,?,?,?,?,?,?,?)""",
+                  (uid(), original_name or os.path.basename(path), r["booking_date"], r["booking_date"],
                    r["counterparty"], r["purpose"], r["amount"], r["raw_text"]))
         cnt += 1
     c.commit()
@@ -661,9 +724,9 @@ def import_bank(path, original_name=None):
 def match_transactions():
     """Conservative matching: exact cents, date and merchant; ambiguous cases remain open."""
     c = db()
-    docs = [dict(row) for row in c.execute("SELECT * FROM documents WHERE amount IS NOT NULL").fetchall()]
-    txs = [dict(row) for row in c.execute("SELECT * FROM bank_tx WHERE matched_doc_id IS NULL").fetchall()]
-    matched_docs = {row[0] for row in c.execute("SELECT matched_doc_id FROM bank_tx WHERE matched_doc_id > 0")}
+    docs = [dict(row) for row in c.execute("SELECT * FROM documents WHERE amount IS NOT NULL AND user_id=?",(uid(),)).fetchall()]
+    txs = [dict(row) for row in c.execute("SELECT * FROM bank_tx WHERE matched_doc_id IS NULL AND user_id=?",(uid(),)).fetchall()]
+    matched_docs = {row[0] for row in c.execute("SELECT matched_doc_id FROM bank_tx WHERE matched_doc_id > 0 AND user_id=?",(uid(),))}
     for tx in txs:
         if tx["amount"] is None or tx["amount"] >= 0:
             continue
@@ -695,10 +758,10 @@ def match_transactions():
         if not candidates or (len(candidates) > 1 and candidates[0][0] == candidates[1][0]):
             continue
         best = candidates[0][1]
-        c.execute("UPDATE bank_tx SET matched_doc_id=?, category=? WHERE id=?",
-                  (best["id"], best["category"], tx["id"]))
-        c.execute("UPDATE documents SET bank_tx_id=?, payment_type='bank', status='matched' WHERE id=?",
-                  (tx["id"], best["id"]))
+        c.execute("UPDATE bank_tx SET matched_doc_id=?, category=? WHERE id=? AND user_id=?",
+                  (best["id"], best["category"], tx["id"], uid()))
+        c.execute("UPDATE documents SET bank_tx_id=?, payment_type='bank', status='matched' WHERE id=? AND user_id=?",
+                  (tx["id"], best["id"], uid()))
         matched_docs.add(best["id"])
     c.commit()
     c.close()
@@ -743,7 +806,7 @@ def selected_export_docs(period, start_date=None, end_date=None, exclude_private
     where, args, label = export_selection(period, start_date, end_date)
     c = db()
     try:
-        docs = [dict(d) for d in c.execute('SELECT * FROM documents WHERE ' + where + ' ORDER BY doc_date, id', args).fetchall()]
+        docs = [dict(d) for d in c.execute('SELECT * FROM documents WHERE user_id=? AND (' + where + ') ORDER BY doc_date, id', (uid(),)+args).fetchall()]
     finally:
         c.close()
     if exclude_private:
@@ -771,7 +834,7 @@ def build_package(period, anonymize=False, exclude_private=False, start_date=Non
     if anonymize:
         for d in docs:
             d['note'] = ''
-    zip_path = os.path.join(PKGS, f"Steuerberaterpaket_{label}_{secrets.token_hex(6)}.zip")
+    zip_path = os.path.join(PKGS, f"{uid()}_Steuerberaterpaket_{label}_{secrets.token_hex(6)}.zip")
     with tempfile.TemporaryDirectory(prefix='pkg_', dir=UPLOADS) as work:
         for d in docs:
             folder = os.path.join(work, 'Belege', folder_name(d['category']))
@@ -787,8 +850,8 @@ def build_package(period, anonymize=False, exclude_private=False, start_date=Non
     total = round(sum((d['amount'] or 0) for d in docs), 2)
     c = db()
     try:
-        c.execute('INSERT INTO packages(period_label,created_at,zip_path,doc_count,total) VALUES(?,?,?,?,?)',
-                  (label, datetime.datetime.now().isoformat(timespec='seconds'), zip_path, len(docs), total))
+        c.execute('INSERT INTO packages(user_id,period_label,created_at,zip_path,doc_count,total) VALUES(?,?,?,?,?,?)',
+                  (uid(), label, datetime.datetime.now().isoformat(timespec='seconds'), zip_path, len(docs), total))
         c.commit()
     finally:
         c.close()
@@ -912,10 +975,10 @@ MONTHS_GER = {1: "Januar", 2: "Februar", 3: "März", 4: "April", 5: "Mai", 6: "J
 def folder_tree():
     """Liefert die fertig sortierte Ordnerstruktur – der 'Tisch' (nach Datum gruppiert)."""
     c = db()
-    cats = c.execute("SELECT DISTINCT category FROM documents").fetchall()
+    cats = c.execute("SELECT DISTINCT category FROM documents WHERE user_id=?",(uid(),)).fetchall()
     tree = []
     for (cat,) in cats:
-        docs = c.execute("SELECT * FROM documents WHERE category=? ORDER BY doc_date", (cat,)).fetchall()
+        docs = c.execute("SELECT * FROM documents WHERE category=? AND user_id=? ORDER BY doc_date", (cat,uid())).fetchall()
         docs = [dict(x) for x in docs]
         # nach Monat gruppieren
         months = []
@@ -949,7 +1012,7 @@ def folder_tree():
 def rebuild_archive():
     """Beleg-Dateien in die (ggf. umbenannten) Ordner verschieben."""
     c = db()
-    docs = c.execute("SELECT * FROM documents").fetchall()
+    docs = c.execute("SELECT * FROM documents WHERE user_id=?",(uid(),)).fetchall()
     moved = 0
     for d in docs:
         d = dict(d)
@@ -964,7 +1027,7 @@ def rebuild_archive():
                     os.removedirs(os.path.dirname(d["archive_path"]))
                 except Exception:
                     pass
-                c.execute("UPDATE documents SET archive_path=? WHERE id=?", (newp, d["id"]))
+                c.execute("UPDATE documents SET archive_path=? WHERE id=? AND user_id=?", (newp, d["id"], uid()))
                 moved += 1
             except Exception as e:
                 print("rebuild_archive Fehler:", e)
@@ -974,16 +1037,16 @@ def rebuild_archive():
 
 def stats():
     c = db()
-    n_docs = c.execute("SELECT COUNT(*) FROM documents").fetchone()[0]
-    n_tx = c.execute("SELECT COUNT(*) FROM bank_tx").fetchone()[0]
-    n_matched = c.execute("SELECT COUNT(*) FROM documents WHERE bank_tx_id IS NOT NULL").fetchone()[0]
-    n_cash = c.execute("SELECT COUNT(*) FROM documents WHERE payment_type='cash'").fetchone()[0]
-    total = c.execute("SELECT COALESCE(SUM(amount),0) FROM documents").fetchone()[0]
+    n_docs = c.execute("SELECT COUNT(*) FROM documents WHERE user_id=?",(uid(),)).fetchone()[0]
+    n_tx = c.execute("SELECT COUNT(*) FROM bank_tx WHERE user_id=?",(uid(),)).fetchone()[0]
+    n_matched = c.execute("SELECT COUNT(*) FROM documents WHERE bank_tx_id IS NOT NULL AND user_id=?",(uid(),)).fetchone()[0]
+    n_cash = c.execute("SELECT COUNT(*) FROM documents WHERE payment_type='cash' AND user_id=?",(uid(),)).fetchone()[0]
+    total = c.execute("SELECT COALESCE(SUM(amount),0) FROM documents WHERE user_id=?",(uid(),)).fetchone()[0]
     per_cat = c.execute("""SELECT category, COUNT(*) n, COALESCE(SUM(amount),0) t
-                            FROM documents GROUP BY category ORDER BY t DESC""").fetchall()
-    unmatched_tx = c.execute("SELECT COUNT(*) FROM bank_tx WHERE matched_doc_id IS NULL AND amount<0").fetchone()[0]
-    n_pkgs = c.execute("SELECT COUNT(*) FROM packages").fetchone()[0]
-    n_rules = c.execute("SELECT COUNT(*) FROM vendor_rules").fetchone()[0]
+                            FROM documents WHERE user_id=? GROUP BY category ORDER BY t DESC""",(uid(),)).fetchall()
+    unmatched_tx = c.execute("SELECT COUNT(*) FROM bank_tx WHERE matched_doc_id IS NULL AND amount<0 AND user_id=?",(uid(),)).fetchone()[0]
+    n_pkgs = c.execute("SELECT COUNT(*) FROM packages WHERE user_id=?",(uid(),)).fetchone()[0]
+    n_rules = c.execute("SELECT COUNT(*) FROM vendor_rules WHERE user_id=?",(uid(),)).fetchone()[0]
     c.close()
     return {
         "n_docs": n_docs, "n_tx": n_tx, "n_matched": n_matched,
@@ -994,49 +1057,49 @@ def stats():
 
 def recent_docs(limit=15):
     c = db()
-    rows = c.execute("SELECT * FROM documents ORDER BY uploaded_at DESC LIMIT ?", (limit,)).fetchall()
+    rows = c.execute("SELECT * FROM documents WHERE user_id=? ORDER BY uploaded_at DESC LIMIT ?", (uid(),limit)).fetchall()
     c.close()
     return [dict(r) for r in rows]
 
 def recent_tx(limit=15):
     c = db()
-    rows = c.execute("SELECT * FROM bank_tx ORDER BY booking_date DESC LIMIT ?", (limit,)).fetchall()
+    rows = c.execute("SELECT * FROM bank_tx WHERE user_id=? ORDER BY booking_date DESC LIMIT ?", (uid(),limit)).fetchall()
     c.close()
     return [dict(r) for r in rows]
 
 def list_packages():
     c = db()
-    rows = c.execute("SELECT * FROM packages ORDER BY created_at DESC").fetchall()
+    rows = c.execute("SELECT * FROM packages WHERE user_id=? ORDER BY created_at DESC",(uid(),)).fetchall()
     c.close()
     return [dict(r) for r in rows]
 
 def list_vendor_rules():
     c = db()
-    rows = c.execute("SELECT * FROM vendor_rules ORDER BY count DESC").fetchall()
+    rows = c.execute("SELECT * FROM vendor_rules WHERE user_id=? ORDER BY count DESC",(uid(),)).fetchall()
     c.close()
     return [dict(r) for r in rows]
 
 def all_docs():
     c = db()
-    rows = c.execute("SELECT * FROM documents ORDER BY doc_date DESC").fetchall()
+    rows = c.execute("SELECT * FROM documents WHERE user_id=? ORDER BY doc_date DESC",(uid(),)).fetchall()
     c.close()
     return [dict(r) for r in rows]
 
 def get_doc(doc_id):
     c = db()
-    r = c.execute("SELECT * FROM documents WHERE id=?", (doc_id,)).fetchone()
+    r = c.execute("SELECT * FROM documents WHERE id=? AND user_id=?", (doc_id,uid())).fetchone()
     c.close()
     return dict(r) if r else None
 
 def delete_doc(doc_id):
     c = db()
-    r = c.execute("SELECT * FROM documents WHERE id=?", (doc_id,)).fetchone()
+    r = c.execute("SELECT * FROM documents WHERE id=? AND user_id=?", (doc_id,uid())).fetchone()
     if r:
         r = dict(r)
         if r["archive_path"] and os.path.exists(r["archive_path"]):
             try: os.remove(r["archive_path"]); os.removedirs(os.path.dirname(r["archive_path"]))
             except Exception: pass
-        c.execute("DELETE FROM documents WHERE id=?", (doc_id,))
+        c.execute("DELETE FROM documents WHERE id=? AND user_id=?", (doc_id,uid()))
         c.commit()
     c.close()
     return True
@@ -1093,7 +1156,7 @@ def build_datev(period, exclude_private=False, start_date=None, end_date=None):
         row = [fmt_de(net), "S", str(konto), str(geg), "40", ddmm, text] + [""] * 14
         lines.append(";".join(row))
     csv_text = "\n".join(lines)
-    zip_path = os.path.join(PKGS, f"DATEV_{label}_{secrets.token_hex(6)}.zip")
+    zip_path = os.path.join(PKGS, f"{uid()}_DATEV_{label}_{secrets.token_hex(6)}.zip")
     with tempfile.TemporaryDirectory(prefix='datev_', dir=UPLOADS) as work:
         for d in docs:
             cf = os.path.join(work, 'Belege', folder_name(d['category']))
@@ -1118,13 +1181,13 @@ def build_datev(period, exclude_private=False, start_date=None, end_date=None):
 def assistant_items():
     c = db()
     items = []
-    docs = c.execute("SELECT * FROM documents WHERE category='sonstiges' ORDER BY uploaded_at DESC").fetchall()
+    docs = c.execute("SELECT * FROM documents WHERE category='sonstiges' AND user_id=? ORDER BY uploaded_at DESC",(uid(),)).fetchall()
     for d in docs:
         d = dict(d)
         items.append({"type": "doc", "id": d["id"],
             "question": f"Wohin soll ich \u201e{d['vendor'] or 'Beleg #' + str(d['id'])}\u201c ({ (d['amount'] or 0):.2f} \u20ac) einsortieren?",
             "sub": (d["doc_date"] or ""), "vendor": d["vendor"]})
-    missing = c.execute("SELECT * FROM documents WHERE doc_date IS NULL OR doc_date='' OR amount IS NULL ORDER BY uploaded_at DESC").fetchall()
+    missing = c.execute("SELECT * FROM documents WHERE (doc_date IS NULL OR doc_date='' OR amount IS NULL) AND user_id=? ORDER BY uploaded_at DESC",(uid(),)).fetchall()
     for d in missing:
         d = dict(d)
         fields = []
@@ -1133,7 +1196,7 @@ def assistant_items():
         items.append({"type": "missing", "id": d["id"],
             "question": "Bitte prüfe " + " und ".join(fields) + " für „" + (d["vendor"] or "Beleg #" + str(d["id"])) + "“.",
             "sub": "Die Angabe konnte nicht sicher erkannt werden."})
-    txs = c.execute("SELECT * FROM bank_tx WHERE matched_doc_id IS NULL AND amount<0 ORDER BY booking_date DESC").fetchall()
+    txs = c.execute("SELECT * FROM bank_tx WHERE matched_doc_id IS NULL AND amount<0 AND user_id=? ORDER BY booking_date DESC",(uid(),)).fetchall()
     for t in txs:
         t = dict(t)
         items.append({"type": "tx", "id": t["id"],
@@ -1151,10 +1214,10 @@ def set_doc_category(doc_id, category):
 
 def ignore_tx(tx_id):
     c = db()
-    c.execute("UPDATE bank_tx SET matched_doc_id=-1, note='vom Assistenten ignoriert' WHERE id=?", (tx_id,))
+    c.execute("UPDATE bank_tx SET matched_doc_id=-1, note='vom Assistenten ignoriert' WHERE id=? AND user_id=?", (tx_id,uid()))
     c.commit(); c.close()
 
 def mark_doc_private(doc_id):
     c = db()
-    c.execute("UPDATE documents SET note='privat' WHERE id=?", (doc_id,))
+    c.execute("UPDATE documents SET note='privat' WHERE id=? AND user_id=?", (doc_id,uid()))
     c.commit(); c.close()
