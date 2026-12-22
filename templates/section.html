@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}{{ title }} – Ayra{% endblock %}{% block content %}
+<h1>{{ title }}</h1><p class="muted">{{ info }}</p>
+<div class="panel"><h2>Neu eintragen</h2><form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{ csrf }}">
+{% for label,key in fields %}<label>{{ label }}<input name="{{ key }}"></label>{% endfor %}
+<label>Datei (optional)<input type="file" name="file"></label><button class="btn" type="submit">Speichern</button></form></div>
+{% for r in records %}<div class="panel"><b>{{ r.title or title }}</b> <span class="muted">{{ r.record_date or '' }}</span>
+{% for k,v in r.data.items() %}{% if v %}<div><span class="muted">{{ k }}:</span> {{ v }}</div>{% endif %}{% endfor %}
+<form method="post" action="/bereich/{{ kind }}/{{ r.id }}/delete" style="margin-top:12px"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost sm">Löschen</button></form></div>
+{% else %}<div class="panel muted">Noch keine Einträge.</div>{% endfor %}{% endblock %}

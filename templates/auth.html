@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block content %}<div class="auth"><div class="logo">AYRA</div><div class="panel">
+<h1>{% if mode=='register' %}Registrieren{% elif mode=='forgot' %}Passwort vergessen{% elif mode=='reset' %}Neues Passwort{% else %}Anmelden{% endif %}</h1>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+{% if mode in ('login','register','forgot') %}<label>E-Mail<input type="email" name="email" required autocomplete="email"></label>{% endif %}
+{% if mode!='forgot' %}<label>Passwort<input type="password" name="password" required minlength="10" autocomplete="{% if mode=='login' %}current-password{% else %}new-password{% endif %}"></label>{% endif %}
+<button class="btn big" type="submit">{% if mode=='register' %}Konto erstellen{% elif mode=='forgot' %}Link senden{% elif mode=='reset' %}Passwort speichern{% else %}Anmelden{% endif %}</button></form>
+<div class="links">{% if mode!='login' %}<a href="/login">Anmelden</a>{% endif %}{% if mode!='register' %}<a href="/register">Registrieren</a>{% endif %}{% if mode=='login' %}<a href="/forgot">Passwort vergessen</a>{% endif %}</div>
+<p class="muted">Jedes Konto sieht nur eigene Belege und Daten.</p></div></div>{% endblock %}

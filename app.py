@@ -2,7 +2,10 @@
 app.py - Der 'Buchhalter' (Web-Interface)
 Flask-App, die engine.py nutzt.
 """
-import os, io, shutil, secrets
+import os, io, shutil, secrets, re, time, hashlib, csv
+import requests
+from functools import wraps
+from werkzeug.security import generate_password_hash, check_password_hash
 import email_service as mail
 from flask import Flask, request, render_template, redirect, url_for, send_file, jsonify, send_from_directory, session, flash, abort
 from werkzeug.utils import secure_filename
@@ -15,20 +18,129 @@ ALLOWED_BANK = {".csv", ".txt", ".xls", ".xlsx", ".pdf"}
 
 app = Flask(__name__, template_folder=os.path.join(BASE, "templates"))
 app.secret_key = os.environ.get("AYRA_SESSION_SECRET") or secrets.token_bytes(32)
-app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict")
+# Production must set a stable AYRA_SESSION_SECRET; otherwise sessions reset on restart.
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.environ.get("AYRA_COOKIE_SECURE","1")=="1",
+    MAX_CONTENT_LENGTH=int(os.environ.get("AYRA_MAX_UPLOAD_MB","100"))*1024*1024)
+PUBLIC_ENDPOINTS={"login","register","forgot","reset_password","health","static","service_worker"}
+_attempts={}
+def current_user():
+    uid=session.get("user_id")
+    if not uid: return None
+    c=E.db(); r=c.execute("SELECT id,email FROM users WHERE id=?",(uid,)).fetchone(); c.close()
+    return dict(r) if r else None
+def csrf_token():
+    if "csrf" not in session: session["csrf"]=secrets.token_urlsafe(32)
+    return session["csrf"]
+def check_csrf():
+    if not session.get("csrf") or not secrets.compare_digest(session["csrf"],request.form.get("csrf","")): abort(403)
+@app.before_request
+def require_login():
+    E.set_current_user(session.get("user_id"))
+    if request.endpoint in PUBLIC_ENDPOINTS or request.path.startswith("/static/"): return None
+    if not session.get("user_id"):
+        if request.method=="POST" or request.path.startswith(("/upload","/match","/assistent/answer")):
+            return jsonify({"error":"Bitte zuerst anmelden."}),401
+        return redirect(url_for("login",next=request.path))
+    return None
+@app.after_request
+def security_headers(resp):
+    resp.headers.update({"X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY",
+      "Referrer-Policy":"same-origin","Cache-Control":"no-store" if session.get("user_id") else resp.headers.get("Cache-Control","no-cache")})
+    return resp
+def rate_limited(key):
+    now=time.time(); hits=[t for t in _attempts.get(key,[]) if now-t<900]; _attempts[key]=hits
+    return len(hits)>=10
+def note_attempt(key): _attempts.setdefault(key,[]).append(time.time())
+def valid_email(v): return bool(re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+",v or "")) and len(v)<=254
+def start_session(user):
+    session.clear(); session["user_id"]=user["id"]; session["csrf"]=secrets.token_urlsafe(32); E.set_current_user(user["id"])
+@app.route("/register",methods=["GET","POST"])
+def register():
+    error=None
+    if request.method=="POST":
+        check_csrf(); email=request.form.get("email","").strip().lower(); pw=request.form.get("password","")
+        if not valid_email(email): error="Bitte eine gültige E-Mail eingeben."
+        elif len(pw)<10: error="Passwort bitte mindestens 10 Zeichen."
+        else:
+            c=E.db()
+            try:
+                cur=c.execute("INSERT INTO users(email,password_hash,created_at) VALUES(?,?,datetime('now'))",(email,generate_password_hash(pw)))
+                c.commit(); user={"id":cur.lastrowid,"email":email}
+            except Exception: user=None; error="Diese E-Mail ist schon registriert. Bitte anmelden."
+            finally:c.close()
+            if user:
+                E.claim_legacy_data(user["id"],email); start_session(user); return redirect(url_for("index"))
+    return render_template("auth.html",mode="register",error=error,csrf=csrf_token())
+@app.route("/login",methods=["GET","POST"])
+def login():
+    error=None
+    if request.method=="POST":
+        check_csrf(); email=request.form.get("email","").strip().lower(); pw=request.form.get("password","")
+        key=(request.remote_addr,email)
+        if rate_limited(key): error="Zu viele Versuche. Bitte 15 Minuten warten."
+        else:
+            c=E.db(); r=c.execute("SELECT * FROM users WHERE email=?",(email,)).fetchone(); c.close()
+            if r and check_password_hash(r["password_hash"],pw):
+                c=E.db(); c.execute("UPDATE users SET last_login_at=datetime('now') WHERE id=?",(r["id"],)); c.commit(); c.close()
+                start_session(dict(r)); nxt=request.args.get("next","/")
+                return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("index"))
+            note_attempt(key); error="E-Mail oder Passwort stimmt nicht."
+    return render_template("auth.html",mode="login",error=error,csrf=csrf_token())
+@app.route("/logout",methods=["POST"])
+def logout():
+    check_csrf(); session.clear(); E.set_current_user(None); return redirect(url_for("login"))
+def smtp_ready(): return all(os.environ.get(k) for k in ("RESEND_API_KEY","RESEND_FROM_EMAIL","APP_BASE_URL"))
+@app.route("/forgot",methods=["GET","POST"])
+def forgot():
+    msg=None
+    if request.method=="POST":
+        check_csrf(); email=request.form.get("email","").strip().lower()
+        if smtp_ready() and valid_email(email):
+            c=E.db(); r=c.execute("SELECT id FROM users WHERE email=?",(email,)).fetchone()
+            if r:
+                token=secrets.token_urlsafe(32)
+                c.execute("INSERT OR REPLACE INTO password_resets(token_hash,user_id,expires_at) VALUES(?,?,datetime('now','+1 hour'))",(hashlib.sha256(token.encode()).hexdigest(),r["id"])); c.commit()
+                link=os.environ["APP_BASE_URL"].rstrip("/")+"/reset/"+token
+                try:
+                    requests.post("https://api.resend.com/emails",timeout=15,
+                      headers={"Authorization":"Bearer "+os.environ["RESEND_API_KEY"],"Content-Type":"application/json"},
+                      json={"from":os.environ["RESEND_FROM_EMAIL"],"to":[email],
+                            "subject":"Ayra Passwort zurücksetzen",
+                            "text":"Öffne diesen Link innerhalb von 1 Stunde:\n"+link+"\n\nWenn du das nicht warst, ignoriere diese E-Mail."})
+                except Exception: pass
+            c.close()
+        msg="Wenn die E-Mail registriert ist und E-Mail-Versand eingerichtet ist, kommt ein Link." if smtp_ready() else "Passwort-Vergessen ist noch nicht eingerichtet. In Railway RESEND_API_KEY, RESEND_FROM_EMAIL und APP_BASE_URL setzen."
+    return render_template("auth.html",mode="forgot",error=msg,csrf=csrf_token(),smtp_ready=smtp_ready())
+@app.route("/reset/<token>",methods=["GET","POST"])
+def reset_password(token):
+    error=None; th=hashlib.sha256(token.encode()).hexdigest()
+    if request.method=="POST":
+        check_csrf(); pw=request.form.get("password","")
+        if len(pw)<10: error="Passwort bitte mindestens 10 Zeichen."
+        else:
+            c=E.db(); r=c.execute("SELECT user_id FROM password_resets WHERE token_hash=? AND used_at IS NULL AND expires_at>datetime('now')",(th,)).fetchone()
+            if not r: error="Link ist abgelaufen oder schon benutzt."
+            else:
+                c.execute("UPDATE users SET password_hash=? WHERE id=?",(generate_password_hash(pw),r["user_id"]))
+                c.execute("UPDATE password_resets SET used_at=datetime('now') WHERE token_hash=?",(th,)); c.commit(); c.close()
+                return redirect(url_for("login"))
+            c.close()
+    return render_template("auth.html",mode="reset",error=error,csrf=csrf_token())
+
 
 @app.context_processor
 def demo_notice():
-    return {"demo_mode": os.getenv("AYRA_DEMO") == "1"}
+    return {"demo_mode": False,"current_user":current_user(),"csrf":csrf_token()}
 
 def save_upload(f):
     fn = secure_filename(f.filename)
-    dest = os.path.join(UPLOADS, fn)
+    folder=os.path.join(UPLOADS,str(session.get("user_id"))); os.makedirs(folder,exist_ok=True); dest=os.path.join(folder,secrets.token_hex(6)+"_"+fn)
     # eindeutig
     i = 1
     while os.path.exists(dest):
         base, ext = os.path.splitext(fn)
-        dest = os.path.join(UPLOADS, f"{base}_{i}{ext}")
+        dest = os.path.join(folder, f"{base}_{i}{ext}")
         i += 1
     f.save(dest)
     return dest
@@ -40,7 +152,7 @@ def index():
     docs = E.recent_docs(12)
     tx = E.recent_tx(10)
     return render_template("dashboard.html", stats=s, docs=docs, tx=tx,
-                           cat_labels=E.CAT_LABEL, ocr_ready=ocr_ready)
+                           cat_labels=E.CAT_LABEL, ocr_ready=ocr_ready, chart=E.monthly_chart())
 
 @app.route("/upload", methods=["POST"])
 def upload():
@@ -166,7 +278,7 @@ def vendor_rules():
 def vendor_rule_delete(key):
     import sqlite3
     c = E.db()
-    c.execute("DELETE FROM vendor_rules WHERE vendor_key=?", (key,))
+    c.execute("DELETE FROM vendor_rules WHERE vendor_key=? AND user_id=?", (key,session["user_id"]))
     c.commit(); c.close()
     return redirect(url_for("vendor_rules"))
 
@@ -191,7 +303,7 @@ def package():
 @app.route("/packages/<int:pkg_id>/download")
 def pkg_download(pkg_id):
     c = E.db()
-    r = c.execute("SELECT zip_path FROM packages WHERE id=?", (pkg_id,)).fetchone()
+    r = c.execute("SELECT zip_path FROM packages WHERE id=? AND user_id=?", (pkg_id,session["user_id"])).fetchone()
     c.close()
     if not r:
         return "nicht gefunden", 404
@@ -214,7 +326,7 @@ def service_worker():
 # E-mail is intentionally manual, read-only and limited to local use.
 def email_owner():
     if 'mail_owner' not in session:
-        session['mail_owner'] = secrets.token_urlsafe(24)
+        session['mail_owner'] = str(session.get('user_id'))
     return session['mail_owner']
 
 def email_csrf():
@@ -228,29 +340,12 @@ def verify_email_post():
 
 def allow_local_mail():
     # The existing app has no login; credentials must never be accepted via a remote/public preview.
-    if os.getenv('AYRA_DEMO') == '1' or request.remote_addr not in ('127.0.0.1', '::1'):
+    if os.getenv('AYRA_ALLOW_IMAP') != '1' and request.remote_addr not in ('127.0.0.1', '::1'):
         abort(403)
 
 @app.route('/email')
 def email_page():
     return render_template('email.html', items=mail.list_items(email_owner()), csrf=email_csrf())
-
-@app.route('/email/demo', methods=['POST'])
-def email_demo():
-    verify_email_post()
-    if os.getenv('AYRA_DEMO') != '1': abort(403)
-    account = request.form.get('account','')
-    if account not in ('Geschäftlich · Beispiel', 'Privat · Beispiel', 'Gmail · Beispiel', 'Outlook / Hotmail · Beispiel', 'GMX · Beispiel', 'WEB.DE · Beispiel'): abort(400)
-    import re
-    example_email=request.form.get('example_email','').strip().lower()
-    if not re.fullmatch(r'[a-z0-9._%+\-]+@example\.(com|org|net)', example_email) or len(example_email)>120:
-        flash('Bitte nur eine erfundene Adresse wie name@example.com eingeben.', 'error')
-        return redirect(url_for('email_page'))
-    filename='beleg_edeka_2026-02-28.jpg' if account.startswith(('Geschäftlich', 'Gmail', 'GMX')) else 'beleg_aral_2026-03-14.jpg'
-    with open(os.path.join(BASE,'samples',filename),'rb') as f: data=f.read()
-    mail.add_items(email_owner(), [{'account':account + ' · ' + example_email,'sender':'Test-Absender','subject':'Beispielrechnung – keine echte E-Mail','date':'','filename':filename,'data':data}])
-    flash('Beispiel-Anhang gefunden. Bitte auswählen.', 'ok')
-    return redirect(url_for('email_page'))
 
 @app.route('/email/search', methods=['POST'])
 def email_search():
@@ -271,7 +366,7 @@ def email_search():
 @app.route('/email/import', methods=['POST'])
 def email_import():
     verify_email_post()
-    if os.getenv('AYRA_DEMO') != '1': allow_local_mail()
+    allow_local_mail()
     tokens=request.form.getlist('selected')[:60]
     if not tokens:
         flash('Bitte wähle mindestens einen Anhang aus.', 'error'); return redirect(url_for('email_page'))
@@ -370,6 +465,77 @@ def send_all():
     return send_file(zip_path, as_attachment=True,
                      download_name=os.path.basename(zip_path))
 
+
+SECTIONS={
+ "winorder":("WinOrder","Datei hochladen (.wob, CSV, PDF). CSV-Umsätze werden gelesen; .wob wird sicher abgelegt, Auswertung nur wenn Parser/Key eingerichtet ist.",[("Monat","month"),("Umsatz 7 % brutto","sales7"),("Umsatz 19 % brutto","sales19"),("Bar","cash"),("Karte","card")]),
+ "tagesabschluss":("Tagesabschluss / Kasse","Umsatz, Bar, Karte und Plattformen eintragen.",[("Datum","date"),("Umsatz gesamt","total"),("Bar","cash"),("Karte","card"),("Notiz","note")]),
+ "lieferplattformen":("Lieferplattformen","Lieferando, Uber Eats, Wolt: Umsatz und Gebühren.",[("Plattform","platform"),("Monat","month"),("Umsatz","sales"),("Gebühren","fees")]),
+ "warenkosten":("Warenkosten / Gewinn","Produkt, Verkaufspreis und Warenkosten.",[("Produkt","product"),("Preis","price"),("Warenkosten","cost")]),
+ "mitarbeiter":("Mitarbeiter / Fahrer","Minijobber und Fahrer verwalten. Lohnmeldung ist nicht verbunden.",[("Name","name"),("Art","type"),("Stunden","hours"),("Lohn","wage")]),
+ "monat-steuer":("Monat & Steuer","Monatsumsätze für Elster-Entwurf.",[("Monat","month"),("Umsatz 7 % brutto","sales7"),("Umsatz 19 % brutto","sales19"),("Vorsteuer","vat_in")]),
+ "steuer-topf":("Steuer-Topf","Rücklage eintragen und Ziel sehen.",[("Monat","month"),("Ziel","target"),("Gespart","saved")]),
+ "jahresabschluss":("Jahresabschluss einfach","Jahr, Einnahmen, Ausgaben und Status.",[("Jahr","year"),("Einnahmen","income"),("Ausgaben","expenses"),("Status","status")]),
+ "steuerberater":("Steuerberater","Paket unter Paket & DATEV erstellen. Nichts wird ohne deine Bestätigung gesendet.",[("Name","name"),("E-Mail","email"),("Notiz","note")]),
+ "dokumente":("Dokumente","Wichtige Dokumente als Eintrag ablegen.",[("Titel","title"),("Datum","date"),("Notiz","note")]),
+ "sicherheit":("Sicherheit","Angemeldet als deine E-Mail. Belege sind nur für dein Konto sichtbar. Passwort vergessen braucht SMTP.",[("Notiz","note")]),
+ "ordner-neu":("Belege & Ordner","Eigene Ordner-Namen anlegen; Belege selbst stehen unter Belege.",[("Ordnername","name"),("Notiz","note")]),
+}
+def num(v):
+    try:return float(str(v).replace(".","").replace(",","."))
+    except Exception:return None
+@app.route("/bereich/<kind>",methods=["GET","POST"])
+def section(kind):
+    if kind not in SECTIONS: abort(404)
+    title,info,fields=SECTIONS[kind]
+    if request.method=="POST":
+        check_csrf(); data={k:request.form.get(k,"").strip()[:500] for _,k in fields}
+        amount=next((num(data[k]) for k in ("total","sales","price","wage","saved","income") if data.get(k)),None)
+        date=data.get("date") or data.get("month") or data.get("year") or ""
+        file_path=None; f=request.files.get("file")
+        if f and f.filename:
+            folder=os.path.join(E.STORE,"records",str(session["user_id"])); os.makedirs(folder,exist_ok=True)
+            file_path=os.path.join(folder,secrets.token_hex(8)+"_"+secure_filename(f.filename)); f.save(file_path)
+            data["file"]=f.filename
+            if kind=="winorder" and f.filename.lower().endswith(".csv"):
+                try:
+                    text=open(file_path,encoding="utf-8-sig",errors="ignore").read()
+                    vals=[num(x) for x in re.findall(r"-?\d{1,3}(?:\.\d{3})*,\d{2}|-?\d+\.\d{2}",text)]
+                    data["csv_numbers"]=len([v for v in vals if v is not None]); data["csv_sum"]=round(sum(v for v in vals if v),2)
+                except Exception:data["csv_error"]="CSV konnte nicht gelesen werden"
+            if kind=="winorder" and f.filename.lower().endswith(".wob"):
+                data["status"]="Backup sicher abgelegt. Automatische .wob-Auswertung in dieser Installation noch nicht aktiv."
+        E.add_record(kind,data.get("name") or data.get("title") or data.get("platform") or title,amount,date,data,file_path)
+        return redirect(url_for("section",kind=kind))
+    records=E.list_records(kind)
+    return render_template("section.html",kind=kind,title=title,info=info,fields=fields,records=records,csrf=csrf_token())
+@app.route("/bereich/<kind>/<int:rid>/delete",methods=["POST"])
+def section_delete(kind,rid):
+    check_csrf(); E.delete_record(rid); return redirect(url_for("section",kind=kind))
+@app.route("/suche")
+def search():
+    q=request.args.get("q","").strip().lower(); docs=[]; recs=[]
+    if q:
+        docs=[d for d in E.all_docs() if q in " ".join(str(d.get(k) or "") for k in ("vendor","category","doc_date","note","filename")).lower()]
+        c=E.db(); rows=c.execute("SELECT * FROM records WHERE user_id=? ORDER BY id DESC",(session["user_id"],)).fetchall(); c.close()
+        recs=[dict(r) for r in rows if q in (str(r["kind"])+" "+str(r["title"] or "")+" "+str(r["data"])).lower()]
+    return render_template("search.html",q=q,docs=docs,records=recs)
+@app.route("/elster")
+def elster():
+    rows=E.list_records("monat-steuer")+E.list_records("winorder")
+    latest=rows[0]["data"] if rows else {}
+    s7=num(latest.get("sales7")) or 0; s19=num(latest.get("sales19")) or 0; vin=num(latest.get("vat_in")) or 0
+    k86=round(s7/1.07); k81=round(s19/1.19); due=round(k86*.07+k81*.19-vin,2)
+    return render_template("elster.html",month=latest.get("month",""),k81=k81,k86=k86,vat_in=vin,due=due,has=bool(rows))
+@app.route("/elster.xml")
+def elster_xml():
+    rows=E.list_records("monat-steuer")+E.list_records("winorder"); latest=rows[0]["data"] if rows else {}
+    month=latest.get("month",""); 
+    if not re.fullmatch(r"\d{4}-\d{2}",month or ""): abort(400)
+    s7=num(latest.get("sales7")) or 0; s19=num(latest.get("sales19")) or 0; vin=num(latest.get("vat_in")) or 0
+    k86=round(s7/1.07); k81=round(s19/1.19); due=round(k86*.07+k81*.19-vin,2); y,m=month.split("-")
+    xml=f"""<?xml version="1.0" encoding="ISO-8859-15"?><Anmeldungssteuern xmlns="http://finkonsens.de/elster/elsteranmeldung/ustva/v{y}" version="{y}"><Steuerfall><Umsatzsteuervoranmeldung><Jahr>{y}</Jahr><Zeitraum>{m}</Zeitraum><Kz81>{k81}</Kz81><Kz86>{k86}</Kz86><Kz66>{vin:.2f}</Kz66><Kz83>{due:.2f}</Kz83></Umsatzsteuervoranmeldung></Steuerfall></Anmeldungssteuern>"""
+    return app.response_class(xml,mimetype="application/xml",headers={"Content-Disposition":f"attachment; filename=ayra-elster-{month}.xml"})
+
 if __name__ == "__main__":
     # 0.0.0.0 für Live-Preview
-    app.run(host="0.0.0.0" if os.getenv("AYRA_DEMO") == "1" else "127.0.0.1", port=5000, debug=False, threaded=True)
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT","5000")), debug=False, threaded=True)
