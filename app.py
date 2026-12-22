@@ -22,7 +22,7 @@ app.secret_key = os.environ.get("AYRA_SESSION_SECRET") or secrets.token_bytes(32
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get("AYRA_COOKIE_SECURE","1")=="1",
     MAX_CONTENT_LENGTH=int(os.environ.get("AYRA_MAX_UPLOAD_MB","100"))*1024*1024)
-PUBLIC_ENDPOINTS={"login","register","forgot","reset_password","health","static","service_worker"}
+PUBLIC_ENDPOINTS={"index","login","register","forgot","reset_password","health","static","service_worker"}
 _attempts={}
 def current_user():
     uid=session.get("user_id")
@@ -150,14 +150,33 @@ def save_upload(f):
     f.save(dest)
     return dest
 
+AYRA_EMBED_URL = os.environ.get("AYRA_EMBED_URL", "https://muse.ai/s/kassensystem-beleg-scan-premium-xixs6xvmxgrxxxcexk/7_TobdS-Dq04BUjTuw65J_BcAxKUHkJ88z1rpJoCueA")
+
 @app.route("/")
 def index():
-    s = E.stats()
-    ocr_ready = bool(shutil.which("tesseract"))
-    docs = E.recent_docs(12)
-    tx = E.recent_tx(10)
-    return render_template("dashboard.html", stats=s, docs=docs, tx=tx,
-                           cat_labels=E.CAT_LABEL, ocr_ready=ocr_ready, chart=E.monthly_chart())
+    # Ayra – Beleg-Scan Ultra Premium, Vollbild ohne alte Oberfläche.
+    html = f"""<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ayra – Beleg-Scan Ultra Premium</title>
+<style>html,body{{margin:0;padding:0;width:100%;height:100%;background:#fff;overflow:hidden}}iframe{{display:block;width:100vw;height:100dvh;border:0;background:#fff}}</style>
+</head><body>
+<iframe src="{AYRA_EMBED_URL}" title="Ayra – Beleg-Scan Ultra Premium" allow="camera; microphone; clipboard-read; clipboard-write; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+<script>
+(function(){{
+  var frame=document.querySelector('iframe'), loaded=false;
+  frame.addEventListener('load',function(){{loaded=true;}});
+  setTimeout(function(){{
+    try{{
+      // Blockierte Einbettung bleibt leer / about:blank; dann direkt öffnen.
+      if(!loaded || frame.contentWindow.location.href==='about:blank') location.replace(frame.src);
+    }}catch(e){{ /* Cross-origin geladen: Einbettung läuft. */ }}
+  }},6000);
+}})();
+</script>
+<noscript><meta http-equiv="refresh" content="0;url={AYRA_EMBED_URL}"></noscript>
+</body></html>"""
+    return app.response_class(html, mimetype="text/html")
 
 @app.route("/upload", methods=["POST"])
 def upload():
