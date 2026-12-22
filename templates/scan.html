@@ -1,15 +1,8 @@
-{% extends "base.html" %}
-{% set active = 'scan' %}
-{% block ptitle %}Scannen{% endblock %}
-{% block title %}Beleg scannen – Ayra{% endblock %}
-{% block content %}
-<div class="scan-page">
-  <div class="scan-heading"><div><div class="scan-eyebrow">BELEGE ERFASSEN</div><h1>Dein Beleg. Ganz einfach.</h1><p>Aufnehmen, prüfen und übernehmen. Ayra unterstützt dich beim Lesen und Sortieren.</p></div><a href="/review" class="scan-link">Alle Belege ansehen →</a></div>
-  <section class="scan-card" aria-labelledby="scan-title">
-    <div class="scan-card-head"><div><span class="scan-step">AYRA SCANNER</span><h2 id="scan-title">Beleg scannen</h2></div><span class="scan-indicator" id="phaseLabel">Bereit</span></div>
-    <div id="startPanel" class="scanner-start">
+{% extends "base.html" %}{% block title %}Beleg scannen – Ayra{% endblock %}{% block content %}
+<div class="scan-page"><h1>Beleg scannen</h1><p class="muted">Bon in den Rahmen legen. Danach Beleg lesen.</p>
+<section class="panel"><p class="muted" id="phaseLabel">Bereit</p><div id="startPanel" class="scanner-start">
       <div class="scanner-symbol" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M8 17v-5a4 4 0 0 1 4-4h5M31 8h5a4 4 0 0 1 4 4v5M40 31v5a4 4 0 0 1-4 4h-5M17 40h-5a4 4 0 0 1-4-4v-5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><path d="M16 18h16M16 24h16M16 30h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
-      <h3>Alles beginnt mit einem Foto.</h3><p>Lege den Beleg auf eine ruhige, gut beleuchtete Fläche. Ayra versucht die Ränder zu erkennen. Du kannst sie vor dem Speichern prüfen und korrigieren.</p>
+      <h3>Bon in den Rahmen legen</h3><p>Etwa 20 cm Abstand reicht. Ayra fotografiert nach kurzem Stillhalten selbst.</p>
       <div class="scanner-actions"><button class="btn scan-primary" id="startBtn" type="button">Kamera öffnen</button><button class="btn ghost scan-secondary" id="pickBtn" type="button">Bild oder PDF auswählen</button></div>
       <p class="scanner-note">Die Kamera startet erst mit deiner Erlaubnis. Ein Bild wird erst nach deiner Bestätigung hochgeladen.</p>
     </div>
@@ -23,7 +16,7 @@
       <div class="preview-wrap" id="previewWrap"><img id="previewImage" alt="Aufnahme des Belegs"><svg id="cropOverlay" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="Ausschnitt anpassen"><path id="cropMask" fill="rgba(30,20,12,.40)" fill-rule="evenodd"></path><polygon id="cropBorder" fill="none" stroke="white" stroke-width="5" vector-effect="non-scaling-stroke"></polygon><circle data-handle="tl" r="23"></circle><circle data-handle="tr" r="23"></circle><circle data-handle="br" r="23"></circle><circle data-handle="bl" r="23"></circle></svg></div>
       <div class="pdf-preview" id="pdfPreview" hidden><strong>PDF ausgewählt</strong><span id="pdfName"></span><p>PDFs werden ohne Zuschneiden übernommen.</p></div>
       <p class="preview-helper" id="batchHint">Mehrere Seiten eines Belegs? Tippe auf „Seite hinzufügen“.</p>
-      <div class="preview-actions preview-actions-three"><button class="btn ghost" id="retakeBtn" type="button">Erneut aufnehmen</button><button class="btn ghost" id="addPageBtn" type="button">Seite hinzufügen</button><button class="btn scan-primary" id="useBtn" type="button">Bild verwenden &amp; erkennen</button></div>
+      <div class="preview-actions preview-actions-three"><button class="btn ghost" id="retakeBtn" type="button">Nochmal scannen</button><button class="btn ghost" id="addPageBtn" type="button">Seite hinzufügen</button><button class="btn scan-primary" id="useBtn" type="button">Beleg lesen</button></div>
     </div>
     <div id="batchPanel" class="batch-panel" hidden>
       <div class="batch-heading"><div><span class="scan-step">MEHRSEITIGES DOKUMENT</span><h3>Deine Seiten</h3></div><span class="scan-indicator" id="batchCount">0 Seiten</span></div>
@@ -32,12 +25,8 @@
       <p class="batch-note">Beim Schließen oder Neuladen der Seite gehen diese noch nicht gespeicherten Seiten verloren.</p>
       <div class="batch-actions"><button class="btn ghost" id="batchCamera" type="button">Weitere Seite scannen</button><button class="btn ghost" id="batchFile" type="button">Bild hinzufügen</button><button class="btn scan-primary" id="batchFinish" type="button">Dokument fertigstellen &amp; erkennen</button></div>
     </div>
-    <div id="resultPanel" class="scan-result" hidden><div class="result-mark">✓</div><h3>Beleg übernommen</h3><p class="muted">Ayra hat den Beleg verarbeitet und einsortiert. Bitte die erkannten Angaben prüfen.</p><dl id="resultFields"></dl><p id="resultWarning" class="scan-warning" hidden></p><div class="preview-actions"><button class="btn ghost" id="againBtn" type="button">Weiteren Beleg scannen</button><a class="btn scan-primary" id="viewDoc" href="/review">Beleg ansehen</a></div></div>
+    <div id="resultPanel" class="scan-result" hidden><div class="result-mark">✓</div><h3>Beleg übernommen</h3><p class="muted">Ayra hat den Beleg verarbeitet und einsortiert. Bitte die erkannten Angaben prüfen.</p><dl id="resultFields"></dl><p id="resultWarning" class="scan-warning" hidden></p><div class="preview-actions"><button class="btn ghost" id="againBtn" type="button">Nochmal scannen</button><a class="btn scan-primary" id="viewDoc" href="/review">Beleg ansehen</a></div></div>
     <p id="scannerStatus" class="scan-status" role="status" aria-live="polite"></p>
     <input type="file" id="fileFallback" accept="image/*,.pdf,application/pdf" hidden>
-  </section>
-  <p class="scan-disclaimer">Die Verarbeitung läuft auf dem Ayra-Rechner. Für die Kamera braucht dein Handy eine sichere HTTPS-Verbindung. Ränder und Texterkennung können Fehler machen; kontrolliere vor allem Bildausschnitt, Datum, Betrag und Kategorie.</p>
-</div>
-<link rel="stylesheet" href="/static/scanner.css">
-{% endblock %}
-{% block scripts %}<script src="/static/scanner-vision.js" defer></script><script src="/static/scanner.js" defer></script>{% endblock %}
+  </section></div>
+{% endblock %}{% block scripts %}<script src="/static/scanner-vision.js?v=3" defer></script><script src="/static/scanner.js?v=3" defer></script>{% endblock %}
